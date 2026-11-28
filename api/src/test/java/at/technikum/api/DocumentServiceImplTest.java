@@ -5,6 +5,7 @@ import at.technikum.api.entity.DocumentType;
 import at.technikum.api.entity.DocumentTypeEnum;
 import at.technikum.api.messaging.DocumentSavedEvent;
 import at.technikum.api.exceptions.DocumentNotFoundException;
+import at.technikum.api.entity.FileType;
 import at.technikum.api.exceptions.InvalidFileException;
 import at.technikum.api.exceptions.SearchException;
 import at.technikum.api.exceptions.StorageException;
@@ -164,6 +165,7 @@ class DocumentServiceImplTest {
         Document saved = documentService.saveWithFile(document, null, file);
 
         assertEquals(LocalDate.now(), saved.getCreatedAt());
+        assertEquals(FileType.PDF, saved.getFileType());
         verify(documentRepository).save(document);
         verify(storageService).store(document.getId(), content);
     }
@@ -222,16 +224,29 @@ class DocumentServiceImplTest {
     }
 
     @Test
-    void save_with_file_rejects_empty_non_pdf_and_fake_pdf_files() {
+    void save_with_file_rejects_empty_and_unsupported_files() {
         Document document = new Document();
         MockMultipartFile empty = new MockMultipartFile("file", "a.pdf", "application/pdf", new byte[0]);
-        MockMultipartFile wrongName = new MockMultipartFile("file", "a.txt", "text/plain", "%PDF-1.7".getBytes());
+        // Name und Content-Type sagen PDF, der Inhalt ist aber Text
         MockMultipartFile fakePdf = new MockMultipartFile("file", "a.pdf", "application/pdf", "hello".getBytes());
 
         assertThrows(InvalidFileException.class, () -> documentService.saveWithFile(document, null, empty));
-        assertThrows(InvalidFileException.class, () -> documentService.saveWithFile(document, null, wrongName));
         assertThrows(InvalidFileException.class, () -> documentService.saveWithFile(document, null, fakePdf));
         verifyNoInteractions(documentRepository, storageService);
+    }
+
+    @Test
+    void save_with_file_takes_the_file_type_from_the_content_and_not_from_the_name() {
+        Document document = new Document();
+        document.setId(UUID.randomUUID());
+        byte[] pngHeader = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
+        MockMultipartFile file = new MockMultipartFile("file", "scan.txt", "text/plain", pngHeader);
+        when(documentRepository.save(any(Document.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Document saved = documentService.saveWithFile(document, null, file);
+
+        assertEquals(FileType.PNG, saved.getFileType());
+        verify(storageService).store(document.getId(), pngHeader);
     }
 
     @Test
