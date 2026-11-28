@@ -22,6 +22,10 @@ public class Document {
     private String title;
 
     private String fileUrl;
+
+    @Enumerated(EnumType.STRING)
+    private FileType fileType;
+
     private LocalDate createdAt;
 
     @ElementCollection
