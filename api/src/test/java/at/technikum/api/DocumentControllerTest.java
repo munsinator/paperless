@@ -4,6 +4,7 @@ import at.technikum.api.controller.DocumentController;
 import at.technikum.api.entity.Document;
 import at.technikum.api.entity.DocumentType;
 import at.technikum.api.entity.DocumentTypeEnum;
+import at.technikum.api.entity.FileType;
 import at.technikum.api.exceptions.DocumentNotFoundException;
 import at.technikum.api.exceptions.InvalidFileException;
 import at.technikum.api.exceptions.SearchException;
@@ -285,6 +286,26 @@ class DocumentControllerTests {
                 .andExpect(jsonPath("$.message").value("Document with ID " + missingId + " was not found."));
     }
 
+    @Test
+    void get_document_data_returns_image_with_its_own_content_type_and_extension() throws Exception {
+        UUID documentId = UUID.randomUUID();
+        Document document = new Document();
+        document.setId(documentId);
+        document.setTitle("Scan");
+        document.setFileType(FileType.PNG);
+        byte[] content = {(byte) 0x89, 'P', 'N', 'G'};
+        when(documentService.findDocumentById(documentId)).thenReturn(document);
+        when(documentService.loadFile(documentId)).thenReturn(new ByteArrayInputStream(content));
+
+        mockMvc.perform(get("/document/{documentId}/data", documentId))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("image/png"))
+                .andExpect(header().string("Content-Disposition",
+                        org.hamcrest.Matchers.containsString("Scan.png")))
+                .andExpect(content().bytes(content));
+    }
+
+    // Altdaten haben keinen gespeicherten Typ und gelten als PDF
     @Test
     void get_document_data_returns_pdf_named_after_stored_title() throws Exception {
         UUID documentId = UUID.randomUUID();

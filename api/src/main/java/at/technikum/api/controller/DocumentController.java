@@ -8,6 +8,7 @@ import at.technikum.api.mapper.DocumentMapper;
 import at.technikum.api.service.DocumentService;
 import at.technikum.api.service.DocumentServiceImpl;
 import at.technikum.api.entity.Document;
+import at.technikum.api.entity.FileType;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import lombok.extern.slf4j.Slf4j;
@@ -137,11 +138,13 @@ public class DocumentController {
     public ResponseEntity<InputStreamResource> findDataById(@PathVariable UUID documentId) {
         log.debug("Get document data request: id={}", documentId);
         Document document = documentService.findDocumentById(documentId);
+        // Altdaten ohne gespeicherten Typ sind PDFs
+        FileType fileType = document.getFileType() != null ? document.getFileType() : FileType.PDF;
         ContentDisposition disposition = ContentDisposition.attachment()
-                .filename(document.getTitle() + ".pdf", StandardCharsets.UTF_8)
+                .filename(document.getTitle() + "." + fileType.getExtension(), StandardCharsets.UTF_8)
                 .build();
         return ResponseEntity.ok()
-                .contentType(MediaType.APPLICATION_PDF)
+                .contentType(MediaType.parseMediaType(fileType.getMimeType()))
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
                 .body(new InputStreamResource(documentService.loadFile(documentId)));
     }
