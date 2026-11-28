@@ -74,7 +74,7 @@ class MinioStorageServiceRetryTest {
                 .thenThrow(new MinioException("second failure"))
                 .thenReturn((ObjectWriteResponse) null);
 
-        assertDoesNotThrow(() -> storageService.store(UUID.randomUUID(), new byte[]{1}));
+        assertDoesNotThrow(() -> storageService.store(UUID.randomUUID(), new byte[]{1}, "application/pdf"));
 
         verify(minioClient, times(3)).putObject(any(PutObjectArgs.class));
     }
@@ -83,7 +83,7 @@ class MinioStorageServiceRetryTest {
     void store_gives_up_after_three_attempts() throws Exception {
         when(minioClient.putObject(any(PutObjectArgs.class))).thenThrow(new MinioException("storage down"));
 
-        assertThrows(StorageException.class, () -> storageService.store(UUID.randomUUID(), new byte[]{1}));
+        assertThrows(StorageException.class, () -> storageService.store(UUID.randomUUID(), new byte[]{1}, "application/pdf"));
 
         verify(minioClient, times(3)).putObject(any(PutObjectArgs.class));
     }

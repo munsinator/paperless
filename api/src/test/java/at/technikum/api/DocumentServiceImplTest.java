@@ -39,6 +39,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -167,7 +168,7 @@ class DocumentServiceImplTest {
         assertEquals(LocalDate.now(), saved.getCreatedAt());
         assertEquals(FileType.PDF, saved.getFileType());
         verify(documentRepository).save(document);
-        verify(storageService).store(document.getId(), content);
+        verify(storageService).store(document.getId(), content, "application/pdf");
     }
 
     @Test
@@ -178,7 +179,7 @@ class DocumentServiceImplTest {
                 "file", "rechnung.pdf", "application/pdf", "%PDF-1.7".getBytes());
         when(documentRepository.save(any(Document.class))).thenAnswer(invocation -> invocation.getArgument(0));
         doThrow(new StorageException("Storage down", new RuntimeException()))
-                .when(storageService).store(any(UUID.class), any(byte[].class));
+                .when(storageService).store(any(UUID.class), any(byte[].class), anyString());
 
         assertThrows(StorageException.class, () -> documentService.saveWithFile(document, null, file));
     }
@@ -246,7 +247,7 @@ class DocumentServiceImplTest {
         Document saved = documentService.saveWithFile(document, null, file);
 
         assertEquals(FileType.PNG, saved.getFileType());
-        verify(storageService).store(document.getId(), pngHeader);
+        verify(storageService).store(document.getId(), pngHeader, "image/png");
     }
 
     @Test

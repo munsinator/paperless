@@ -67,10 +67,11 @@ public class DocumentServiceImpl implements DocumentService {
     @Transactional
     public Document saveWithFile(Document document, DocumentTypeEnum requestedType, MultipartFile file) {
         byte[] content = readBytes(file);
-        document.setFileType(FileType.detect(content)
-                .orElseThrow(() -> new InvalidFileException("Only PDF, PNG, JPEG and TIFF files are supported")));
+        FileType fileType = FileType.detect(content)
+                .orElseThrow(() -> new InvalidFileException("Only PDF, PNG, JPEG and TIFF files are supported"));
+        document.setFileType(fileType);
         Document savedDocument = save(document, requestedType);
-        storageService.store(savedDocument.getId(), content);
+        storageService.store(savedDocument.getId(), content, fileType.getMimeType());
         return savedDocument;
     }
 
