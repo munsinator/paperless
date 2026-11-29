@@ -133,11 +133,4 @@ public class DocumentController {
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
                 .body(new InputStreamResource(documentService.loadFile(documentId)));
     }
-
-    @DeleteMapping("/{documentId}/data")
-    public ResponseEntity<String> deleteData(@PathVariable UUID documentId) {
-        log.warn("Delete document data request not implemented: id={}", documentId);
-        //TODO: Create minIO service to delete data
-        return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
-    }
 }

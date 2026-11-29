@@ -67,8 +67,6 @@ services:
   paperless-rest:
     build: ./api
     container_name: paperless-api
-    volumes:
-      - document_data:/data/documents
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8081/health"]
       interval: 5s
@@ -159,4 +157,3 @@ volumes:
   silo_data:
   es_data:
   paperless-mq-data:
-  document_data:
