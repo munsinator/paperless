@@ -50,8 +50,8 @@ public class DocumentController {
         return createdResponse(savedEntity);
     }
 
-    // Upload mit der eigentlichen PDF-Datei: multipart/form-data mit file, title, type und tags.
-    // Die Datei wird validiert und im Storage abgelegt.
+    // Upload mit der eigentlichen Datei (PDF, PNG, JPEG oder TIFF): multipart/form-data mit file, title, type und tags.
+    // Der Dateityp wird am Inhalt erkannt, die Datei wird im Storage abgelegt.
     // consumes = welches Datenformat die Methode entgegennehmen kann
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ResponseDocumentDTO> upload(

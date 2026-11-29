@@ -60,7 +60,7 @@ export class DocumentDetailComponent {
 
     readonly documentTypes = DOCUMENT_TYPE_OPTIONS;
 
-    // lädt die PDF für die Vorschau (über HttpClient, damit der JWT mitgeschickt wird)
+    // lädt die Datei (PDF oder Bild) für die Vorschau (über HttpClient, damit der JWT mitgeschickt wird)
     readonly previewResource = rxResource({
         params: () => this.documentId() || undefined,
         stream: ({ params: id }) => this.documentService.downloadDocument(id)

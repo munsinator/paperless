@@ -14,10 +14,10 @@ public interface DocumentService {
 
     Document save(Document document, DocumentTypeEnum type);
 
-    // validiert das hochgeladene PDF, speichert die Metadaten und legt die Datei im Storage ab
+    // erkennt den Dateityp (PDF, PNG, JPEG, TIFF) am Inhalt, speichert die Metadaten und legt die Datei im Storage ab
     Document saveWithFile(Document document, DocumentTypeEnum type, MultipartFile file);
 
-    // liefert das gespeicherte PDF als Stream (der Aufrufer muss ihn schliessen)
+    // liefert die gespeicherte Datei als Stream (der Aufrufer muss ihn schliessen)
     InputStream loadFile(UUID documentId);
 
     Document update(UUID documentId, Document document, DocumentTypeEnum type);
