@@ -17,7 +17,7 @@ describe('DocumentDetailComponent download', () => {
     const pdf = new Blob(['%PDF-1.7'], { type: 'application/pdf' });
 
     // preview$: Antwort, die die Seite beim Öffnen für die Vorschau bekommt (Standard: die PDF ist da)
-    async function createComponent(preview$: Observable<Blob> = of(pdf)) {
+    async function createComponent(preview$: Observable<Blob> = of(pdf), document: object = { title: 'Rechnung' }) {
         TestBed.configureTestingModule({ // Testumgebung: providers bestimmen, welche Objekte Angular der Komponente zur Verfügung stellt
             providers: [
                 provideRouter([]), // Angular Router
@@ -26,7 +26,7 @@ describe('DocumentDetailComponent download', () => {
                 { provide: NotificationService, useValue: notifications } // "verwende stattdessen unser selbst erstelltes Mock-Objekt"
             ]
         });
-        documentService.getDocumentById.mockReturnValue(of({ id: 'abc-123', title: 'Rechnung', createdAt: '', tags: [] }));
+        documentService.getDocumentById.mockReturnValue(of({ id: 'abc-123', createdAt: '', tags: [], ...document }));
         // die Seite lädt die PDF schon beim Öffnen für die Vorschau
         documentService.downloadDocument.mockReturnValue(preview$);
         const fixture = TestBed.createComponent(DocumentDetailComponent); // Instanz deiner DocumentDetailComponent
@@ -59,6 +59,15 @@ describe('DocumentDetailComponent download', () => {
         expect(savedFilenames).toEqual(['Rechnung.pdf']);
         expect(URL.revokeObjectURL).toHaveBeenCalledWith('about:blank');
         expect(component.isDownloading()).toBe(false);
+    });
+
+    it('saves an image with the file extension of the document', async () => {
+        const component = (await createComponent(of(pdf), { title: 'Scan', fileExtension: 'png' })).componentInstance;
+        documentService.downloadDocument.mockReturnValue(of(new Blob(['x'], { type: 'image/png' })));
+
+        component.onDownload();
+
+        expect(savedFilenames).toEqual(['Scan.png']);
     });
 
     it('shows an error notification when the download fails', async () => {

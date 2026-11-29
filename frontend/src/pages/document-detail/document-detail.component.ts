@@ -180,12 +180,13 @@ export class DocumentDetailComponent {
         const id = this.documentId();
         const title = this.document()?.title;
         if (!id || !title) return;
+        const extension = this.document()?.fileExtension ?? 'pdf'; // ältere Antworten ohne Endung sind PDFs
 
         this.isDownloading.set(true);
         this.documentService.downloadDocument(id).subscribe({
             next: blob => {
                 this.isDownloading.set(false);
-                this.saveFile(blob, `${title}.pdf`);
+                this.saveFile(blob, `${title}.${extension}`);
             },
             error: (err) => {
                 this.isDownloading.set(false);

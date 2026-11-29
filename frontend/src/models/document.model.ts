@@ -34,4 +34,5 @@ export interface Document {
     createdAt: string;
     tags?: string[];
     fileUrl?: string;
+    fileExtension?: string;
 }

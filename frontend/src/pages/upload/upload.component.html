@@ -4,20 +4,20 @@
         <!-- Header -->
         <div class="text-center">
             <h1 class="text-xl font-semibold text-slate-800">Dokument hochladen</h1>
-            <p class="text-xs text-slate-400 mt-1">Laden Sie Ihre PDF-Dateien für die automatische Verarbeitung hoch</p>
+            <p class="text-xs text-slate-400 mt-1">Laden Sie Ihre Dokumente für die automatische Verarbeitung hoch</p>
         </div>
 
         <form [formGroup]="uploadForm" (ngSubmit)="onUpload()" class="space-y-4">
 
             <!-- Drag & Drop -->
             <div class="space-y-1">
-                <label for="file-input" class="block text-xs font-medium text-slate-700">Dokument-Datei (PDF, max. 15 MB)</label>
+                <label for="file-input" class="block text-xs font-medium text-slate-700">Dokument-Datei ({{ allowedTypeNames() }}, max. 15 MB)</label>
 
                 <div (dragover)="onDragOver($event)" (dragleave)="onDragLeave($event)" (drop)="onDrop($event)"
                     [class.bg-slate-50]="isDragging()"
                     class="border-2 border-dashed border-slate-200 hover:border-slate-300 rounded-md p-6 text-center transition-colors cursor-pointer relative overflow-hidden">
 
-                    <input #fileInput type="file" id="file-input" accept=".pdf,application/pdf"
+                    <input #fileInput type="file" id="file-input" [attr.accept]="acceptedTypes() || null"
                         (change)="onFileSelected($event)" [class.pointer-events-none]="selectedFile()"
                         class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" />
 
@@ -32,9 +32,9 @@
                             Datei hierher ziehen oder <span class="text-slate-800 underline">durchsuchen</span>
                         </div>
                         @if (isValidatingFile()) {
-                        <p class="text-[10px] text-slate-500">PDF-Datei wird geprüft...</p>
+                        <p class="text-[10px] text-slate-500">Datei wird geprüft...</p>
                         } @else {
-                        <p class="text-[10px] text-slate-400">Nur PDF-Dateien bis zu 15 MB</p>
+                        <p class="text-[10px] text-slate-400">Erlaubt: {{ allowedTypeNames() }}, bis zu 15 MB</p>
                         }
                     </div>
                     } @else {
@@ -42,7 +42,7 @@
                         <div class="flex items-center gap-2 text-left min-w-0">
                             <div
                                 class="w-8 h-8 border border-slate-200 text-slate-700 rounded flex items-center justify-center shrink-0 text-[10px] font-semibold">
-                                PDF
+                                {{ selectedTypeName() }}
                             </div>
                             <div class="min-w-0">
                                 <p class="text-xs font-medium text-slate-800 truncate">{{ selectedFile()?.name }}</p>
