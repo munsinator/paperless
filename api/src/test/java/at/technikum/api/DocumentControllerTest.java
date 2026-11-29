@@ -287,6 +287,39 @@ class DocumentControllerTests {
     }
 
     @Test
+    void get_file_types_returns_all_allowed_types_with_their_signatures() throws Exception {
+        mockMvc.perform(get("/document/file-types"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(FileType.values().length))
+                .andExpect(jsonPath("$[0].name").value("PDF"))
+                .andExpect(jsonPath("$[0].mimeType").value("application/pdf"))
+                .andExpect(jsonPath("$[0].extension").value("pdf"))
+                .andExpect(jsonPath("$[0].signatures[0]").value("255044462D"))
+                .andExpect(jsonPath("$[3].name").value("TIFF"))
+                .andExpect(jsonPath("$[3].signatures.length()").value(2));
+    }
+
+    @Test
+    void get_document_returns_the_file_extension_and_defaults_to_pdf_for_legacy_documents() throws Exception {
+        UUID imageId = UUID.randomUUID();
+        Document image = new Document();
+        image.setId(imageId);
+        image.setTitle("Scan");
+        image.setFileType(FileType.PNG);
+        UUID legacyId = UUID.randomUUID();
+        Document legacy = new Document();
+        legacy.setId(legacyId);
+        legacy.setTitle("Alt");
+        when(documentService.findDocumentById(imageId)).thenReturn(image);
+        when(documentService.findDocumentById(legacyId)).thenReturn(legacy);
+
+        mockMvc.perform(get("/document/{documentId}", imageId))
+                .andExpect(jsonPath("$.fileExtension").value("png"));
+        mockMvc.perform(get("/document/{documentId}", legacyId))
+                .andExpect(jsonPath("$.fileExtension").value("pdf"));
+    }
+
+    @Test
     void get_document_data_returns_image_with_its_own_content_type_and_extension() throws Exception {
         UUID documentId = UUID.randomUUID();
         Document document = new Document();

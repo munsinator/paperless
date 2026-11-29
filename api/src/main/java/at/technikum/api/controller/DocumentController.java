@@ -2,6 +2,7 @@ package at.technikum.api.controller;
 
 import at.technikum.api.dto.request.RequestDocumentDTO;
 import at.technikum.api.dto.response.ResponseDocumentDTO;
+import at.technikum.api.dto.response.ResponseFileTypeDTO;
 import at.technikum.api.dto.response.ResponseSummaryDTO;
 import at.technikum.api.dto.response.ResponseTextDTO;
 import at.technikum.api.mapper.DocumentMapper;
@@ -23,6 +24,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -99,6 +101,12 @@ public class DocumentController {
         return documents.isEmpty() ? ResponseEntity.noContent().build() : ResponseEntity.ok(documents);
     }
 
+    // Die erlaubten Dateitypen gibt es nur im Backend (FileType); Clients holen sich die Liste hier, statt sie zu kopieren.
+    @GetMapping("/file-types")
+    public ResponseEntity<List<ResponseFileTypeDTO>> findFileTypes() {
+        return ResponseEntity.ok(Arrays.stream(FileType.values()).map(mapper::fileTypeToDto).toList());
+    }
+
     @GetMapping("/{documentId}")
     public ResponseEntity<ResponseDocumentDTO> findById(@PathVariable UUID documentId) {
         log.debug("Get document request: id={}", documentId);
@@ -138,8 +146,7 @@ public class DocumentController {
     public ResponseEntity<InputStreamResource> findDataById(@PathVariable UUID documentId) {
         log.debug("Get document data request: id={}", documentId);
         Document document = documentService.findDocumentById(documentId);
-        // Altdaten ohne gespeicherten Typ sind PDFs
-        FileType fileType = document.getFileType() != null ? document.getFileType() : FileType.PDF;
+        FileType fileType = document.effectiveFileType();
         ContentDisposition disposition = ContentDisposition.attachment()
                 .filename(document.getTitle() + "." + fileType.getExtension(), StandardCharsets.UTF_8)
                 .build();
