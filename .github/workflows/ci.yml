@@ -45,7 +45,7 @@ jobs:
               covered, missed = int(counter.get("covered")), int(counter.get("missed"))
               result = f"{100 * covered / (covered + missed):.1f}%" if covered + missed else "No lines measured"
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
-              summary.write(f"### {pathlib.Path.cwd().name}\nLine coverage: **{result}** (target: >70%, no gate)\n")
+              summary.write(f"### {pathlib.Path.cwd().name}\nLine coverage: **{result}** (target: >70%\n")
 
       - name: Upload coverage and test reports
         if: always()
