@@ -5,10 +5,12 @@ import at.technikum.api.entity.DocumentType;
 import at.technikum.api.entity.DocumentTypeEnum;
 import at.technikum.api.messaging.DocumentSavedEvent;
 import at.technikum.api.exceptions.DocumentNotFoundException;
+import at.technikum.api.entity.FileType;
 import at.technikum.api.exceptions.InvalidFileException;
 import at.technikum.api.exceptions.SearchException;
 import at.technikum.api.exceptions.StorageException;
 import at.technikum.api.exceptions.SummaryUnavailableException;
+import at.technikum.api.exceptions.TextUnavailableException;
 import at.technikum.api.repository.DocumentRepository;
 import at.technikum.api.repository.DocumentTypeRepository;
 import at.technikum.api.service.DocumentDeletedEvent;
@@ -37,6 +39,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -163,8 +166,9 @@ class DocumentServiceImplTest {
         Document saved = documentService.saveWithFile(document, null, file);
 
         assertEquals(LocalDate.now(), saved.getCreatedAt());
+        assertEquals(FileType.PDF, saved.getFileType());
         verify(documentRepository).save(document);
-        verify(storageService).store(document.getId(), content);
+        verify(storageService).store(document.getId(), content, "application/pdf");
     }
 
     @Test
@@ -175,7 +179,7 @@ class DocumentServiceImplTest {
                 "file", "rechnung.pdf", "application/pdf", "%PDF-1.7".getBytes());
         when(documentRepository.save(any(Document.class))).thenAnswer(invocation -> invocation.getArgument(0));
         doThrow(new StorageException("Storage down", new RuntimeException()))
-                .when(storageService).store(any(UUID.class), any(byte[].class));
+                .when(storageService).store(any(UUID.class), any(byte[].class), anyString());
 
         assertThrows(StorageException.class, () -> documentService.saveWithFile(document, null, file));
     }
@@ -221,16 +225,29 @@ class DocumentServiceImplTest {
     }
 
     @Test
-    void save_with_file_rejects_empty_non_pdf_and_fake_pdf_files() {
+    void save_with_file_rejects_empty_and_unsupported_files() {
         Document document = new Document();
         MockMultipartFile empty = new MockMultipartFile("file", "a.pdf", "application/pdf", new byte[0]);
-        MockMultipartFile wrongName = new MockMultipartFile("file", "a.txt", "text/plain", "%PDF-1.7".getBytes());
+        // Name und Content-Type sagen PDF, der Inhalt ist aber Text
         MockMultipartFile fakePdf = new MockMultipartFile("file", "a.pdf", "application/pdf", "hello".getBytes());
 
         assertThrows(InvalidFileException.class, () -> documentService.saveWithFile(document, null, empty));
-        assertThrows(InvalidFileException.class, () -> documentService.saveWithFile(document, null, wrongName));
         assertThrows(InvalidFileException.class, () -> documentService.saveWithFile(document, null, fakePdf));
         verifyNoInteractions(documentRepository, storageService);
+    }
+
+    @Test
+    void save_with_file_takes_the_file_type_from_the_content_and_not_from_the_name() {
+        Document document = new Document();
+        document.setId(UUID.randomUUID());
+        byte[] pngHeader = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
+        MockMultipartFile file = new MockMultipartFile("file", "scan.txt", "text/plain", pngHeader);
+        when(documentRepository.save(any(Document.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Document saved = documentService.saveWithFile(document, null, file);
+
+        assertEquals(FileType.PNG, saved.getFileType());
+        verify(storageService).store(document.getId(), pngHeader, "image/png");
     }
 
     @Test
@@ -296,6 +313,36 @@ class DocumentServiceImplTest {
 
         SummaryUnavailableException exception =
                 assertThrows(SummaryUnavailableException.class, () -> documentService.findSummary(id));
+
+        assertSame(cause, exception.getCause());
+    }
+
+    @Test
+    void find_text_returns_text_from_search_index() {
+        UUID id = UUID.randomUUID();
+        when(searchService.findText(id)).thenReturn(Optional.of("Hello World"));
+
+        assertEquals(Optional.of("Hello World"), documentService.findText(id));
+
+        verifyNoInteractions(documentRepository);
+    }
+
+    @Test
+    void find_text_returns_empty_when_ocr_is_not_finished_yet() {
+        UUID id = UUID.randomUUID();
+        when(searchService.findText(id)).thenReturn(Optional.empty());
+
+        assertEquals(Optional.empty(), documentService.findText(id));
+    }
+
+    @Test
+    void find_text_wraps_search_failure_in_text_unavailable_exception() {
+        UUID id = UUID.randomUUID();
+        SearchException cause = new SearchException("Reading text from Elasticsearch failed", new IOException("down"));
+        when(searchService.findText(id)).thenThrow(cause);
+
+        TextUnavailableException exception =
+                assertThrows(TextUnavailableException.class, () -> documentService.findText(id));
 
         assertSame(cause, exception.getCause());
     }

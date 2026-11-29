@@ -81,6 +81,23 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ResponseDocumentDTO"
+  /document/file-types:
+    get:
+      tags:
+        - document-controller
+      operationId: findFileTypes
+      description: >
+        The allowed upload file types. This is the only list of them; clients load it
+        instead of keeping their own copy. The signatures are the file headers as hex text.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ResponseFileTypeDTO"
   /document/{documentId}:
     get:
       tags:
@@ -127,14 +144,18 @@ paths:
             format: uuid
       responses:
         "200":
-          description: The stored PDF, named after the stored document title
+          description: The stored file (PDF, PNG, JPEG or TIFF), named after the stored document title
           headers:
             Content-Disposition:
-              description: attachment with the filename "<title>.pdf"
+              description: attachment with the filename "<title>.<extension>" (pdf for documents stored before file types were saved)
               schema:
                 type: string
           content:
             application/pdf:
+              schema:
+                type: string
+                format: binary
+            image/*:
               schema:
                 type: string
                 format: binary
@@ -161,6 +182,31 @@ paths:
                 $ref: "#/components/schemas/ResponseSummaryDTO"
         "204":
           description: The summary has not been generated yet
+        "404":
+          description: Document not found
+        "503":
+          description: The search index is currently not available
+  /document/{documentId}/text:
+    get:
+      tags:
+        - document-controller
+      operationId: findTextById
+      parameters:
+        - name: documentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The OCR text (stored in Elasticsearch)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseTextDTO"
+        "204":
+          description: The OCR text is not available yet
         "404":
           description: Document not found
         "503":
@@ -215,10 +261,32 @@ components:
         nano:
           type: integer
           format: int32
+    ResponseFileTypeDTO:
+      type: object
+      properties:
+        name:
+          type: string
+          example: PNG
+        mimeType:
+          type: string
+          example: image/png
+        extension:
+          type: string
+          example: png
+        signatures:
+          type: array
+          description: file header as hex text, one entry per byte order
+          items:
+            type: string
     ResponseSummaryDTO:
       type: object
       properties:
         summary:
+          type: string
+    ResponseTextDTO:
+      type: object
+      properties:
+        text:
           type: string
     ResponseDocumentDTO:
       type: object
@@ -230,6 +298,9 @@ components:
           type: string
         documentType:
           $ref: "#/components/schemas/DocumentType"
+        fileExtension:
+          type: string
+          description: extension of the stored file, e.g. pdf or png
         content:
           type: string
         created:

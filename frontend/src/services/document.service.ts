@@ -6,15 +6,16 @@ import { LoggerService } from './logger.service';
 
 const SOURCE = 'DocumentService';
 import { Document, DocumentType } from '../models/document.model';
+import { AllowedFileType } from '../models/file-type.model';
 
 type ApiDocument = {
     id: string;
     title: string;
     documentType?: DocumentType | null;
     createdAt?: string | null;
-    ocrText?: string | null;
     tags?: string[] | null;
     fileUrl?: string | null;
+    fileExtension?: string | null;
 };
 
 // ApiDocument: Rohform aus dem Backend; Document: Aufbereitete Form für die Frontend-Nutzung
@@ -55,7 +56,20 @@ export class DocumentService {
             .pipe(map(response => response?.summary ?? null));
     }
 
-    // schickt die PDF zusammen mit den Metadaten als multipart/form-data ans Backend
+    // 204 (OCR noch nicht fertig) kommt ohne Body zurück und wird zu null
+    getText(id: string): Observable<string | null> {
+        this.logger.debug(SOURCE,`Loading OCR text of document ${id}`);
+        return this.http.get<{ text: string } | null>(`${this.apiUrl}/${encodeURIComponent(id)}/text`)
+            .pipe(map(response => response?.text ?? null));
+    }
+
+    // die erlaubten Dateitypen für den Upload (einzige Quelle ist das Backend)
+    getFileTypes(): Observable<AllowedFileType[]> {
+        this.logger.debug(SOURCE,'Loading allowed file types');
+        return this.http.get<AllowedFileType[]>(`${this.apiUrl}/file-types`);
+    }
+
+    // schickt die Datei (PDF oder Bild) zusammen mit den Metadaten als multipart/form-data ans Backend
     uploadDocument(file: File, documentData: UploadDocumentRequest): Observable<Document> {
         const formData = new FormData();
         formData.append('file', file, file.name);
@@ -99,8 +113,8 @@ export class DocumentService {
             documentType: response.documentType ?? undefined,
             createdAt: response.createdAt ?? '',
             tags: response.tags ?? [],
-            ocrText: response.ocrText ?? undefined,
-            fileUrl: response.fileUrl ?? undefined
+            fileUrl: response.fileUrl ?? undefined,
+            fileExtension: response.fileExtension ?? undefined
         };
     }
 }

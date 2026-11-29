@@ -32,6 +32,27 @@ describe('DocumentService', () => {
         req.flush({ id: '1', title: 'Rechnung' });
     });
 
+    it('loads the allowed file types from the backend', () => {
+        const types = [{ name: 'PNG', mimeType: 'image/png', extension: 'png', signatures: ['89504E470D0A1A0A'] }];
+        let result: unknown;
+
+        service.getFileTypes().subscribe(fileTypes => result = fileTypes);
+
+        const req = httpMock.expectOne('/api/document/file-types');
+        expect(req.request.method).toBe('GET');
+        req.flush(types);
+        expect(result).toEqual(types);
+    });
+
+    it('maps the file extension of a document', () => {
+        let result: unknown;
+
+        service.getDocumentById('1').subscribe(document => result = document);
+
+        httpMock.expectOne('/api/document/1').flush({ id: '1', title: 'Scan', fileExtension: 'png' });
+        expect(result).toMatchObject({ id: '1', fileExtension: 'png' });
+    });
+
     it('maps a 204 response to an empty document list', () => {
         let result: unknown;
         service.getDocuments().subscribe(documents => result = documents);
@@ -100,6 +121,27 @@ describe('DocumentService', () => {
         service.getSummary('abc-123').subscribe(summary => (result = summary));
 
         httpMock.expectOne('/api/document/abc-123/summary').flush(null, { status: 204, statusText: 'No Content' });
+        expect(result).toBeNull();
+        httpMock.verify();
+    });
+
+    it('loads the OCR text of a document', () => {
+        let result: string | null | undefined;
+
+        service.getText('abc-123').subscribe(text => (result = text));
+
+        const req = httpMock.expectOne('/api/document/abc-123/text');
+        expect(req.request.method).toBe('GET');
+        req.flush({ text: 'Hello World' });
+        expect(result).toBe('Hello World');
+    });
+
+    it('maps a 204 response to null while the OCR text is not available yet', () => {
+        let result: string | null | undefined;
+
+        service.getText('abc-123').subscribe(text => (result = text));
+
+        httpMock.expectOne('/api/document/abc-123/text').flush(null, { status: 204, statusText: 'No Content' });
         expect(result).toBeNull();
         httpMock.verify();
     });

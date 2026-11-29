@@ -40,10 +40,10 @@
     </div>
     }
 
-    <!-- Main Grid: PDF Vorschau & Metadaten/AI Box -->
+    <!-- Main Grid: Dokumentenvorschau & Metadaten/AI Box -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
 
-        <!-- LINKS: PDF Vorschau / Dokumenten-Viewer -->
+        <!-- LINKS: Dokumentenvorschau / Dokumenten-Viewer -->
         <div
             class="lg:col-span-7 bg-white border border-slate-200 rounded-md shadow-xs overflow-hidden flex flex-col min-h-[550px]">
             <div class="bg-slate-50 px-4 py-3 border-b border-slate-200 flex items-center justify-between">
@@ -53,9 +53,12 @@
             </div>
 
             <div class="flex-1 bg-slate-100 flex items-center justify-center p-4">
-                @if (safeFileUrl()) {
+                @if (safeFileUrl() && isImagePreview()) {
+                <img [src]="safeFileUrl()" [alt]="document()?.title"
+                    class="max-w-full max-h-[500px] object-contain rounded border border-slate-200 bg-white" />
+                } @else if (safeFileUrl()) {
                 <iframe [src]="safeFileUrl()"
-                    class="w-full h-full min-h-[500px] rounded border border-slate-200 bg-white" title="PDF Vorschau">
+                    class="w-full h-full min-h-[500px] rounded border border-slate-200 bg-white" title="Dokumentenvorschau">
                 </iframe>
                 } @else {
                 <!-- Fallback Visualisierung -->
@@ -221,13 +224,20 @@
                     </div>
 
                     <!-- Extrahierter OCR Text -->
-                    <!-- Kommentiert, weil unsicher obs benötigt wird -->
-                    <!--<div class="space-y-1 pt-2">
+                    <div class="space-y-1 pt-2">
                         <label for="ocr-text" class="block text-xs font-medium text-slate-700">
                             Extrahierter OCR Text
                         </label>
-                        <textarea id="ocr-text" rows="6" readonly [value]="document()?.ocrText || 'Kein OCR Text verfügbar.'" class="w-full bg-slate-50 text-slate-600 font-mono text-xs border border-slate-200 rounded-md p-2.5 focus:outline-none resize-none cursor-default"></textarea>
-                    </div>-->
+                        <textarea id="ocr-text" rows="6" readonly
+                            [value]="textErrorMessage() ?? ocrText() ?? (textResource.isLoading() ? 'Der OCR Text wird geladen …' : 'Noch kein OCR Text verfügbar.')"
+                            class="w-full bg-slate-50 text-slate-600 font-mono text-xs border border-slate-200 rounded-md p-2.5 focus:outline-none resize-none cursor-default"></textarea>
+                        @if (!textResource.isLoading() && !textErrorMessage() && !ocrText()) {
+                            <button type="button" (click)="textResource.reload()"
+                                class="text-xs font-medium text-slate-700 underline hover:text-slate-900 cursor-pointer">
+                                Erneut prüfen
+                            </button>
+                        }
+                    </div>
 
                 </div>
                 }

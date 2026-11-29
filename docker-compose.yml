@@ -1,3 +1,19 @@
+# Alle Werte haben einen Standard für die lokale Entwicklung: "docker compose up" läuft ohne .env.
+# Eine .env (git-ignoriert) überschreibt sie, siehe .env.example.
+
+# Zugang zu RabbitMQ und Silo, den API und OCR-Worker gleich brauchen (einmal definiert, per YAML-Anker eingebunden)
+x-rabbit-client: &rabbit-client
+  SPRING_RABBITMQ_HOST: paperless-mq
+  RABBIT_USER: ${RABBIT_USER:-paperless}
+  RABBIT_PASSWORD: ${RABBIT_PASSWORD:-paperless}
+  RABBIT_VHOST: ${RABBIT_VHOST:-paperless}
+
+x-storage-client: &storage-client
+  MINIO_ENDPOINT: http://paperless-storage:9000
+  MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-paperless}
+  MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-paperless123} # mindestens 8 Zeichen
+  MINIO_BUCKET: ${MINIO_BUCKET:-documents}
+
 services:
   paperless-mq:
     image: rabbitmq:3-management-alpine
@@ -6,9 +22,9 @@ services:
       - "5672:5672"   # AMQP protocol
       - "15672:15672" # Management UI
     environment:
-      RABBITMQ_DEFAULT_USER: ${RABBIT_USER}
-      RABBITMQ_DEFAULT_PASS: ${RABBIT_PASSWORD}
-      RABBITMQ_DEFAULT_VHOST: ${RABBIT_VHOST}
+      RABBITMQ_DEFAULT_USER: ${RABBIT_USER:-paperless}
+      RABBITMQ_DEFAULT_PASS: ${RABBIT_PASSWORD:-paperless}
+      RABBITMQ_DEFAULT_VHOST: ${RABBIT_VHOST:-paperless}
     volumes:
       - paperless-mq-data:/var/lib/rabbitmq
     healthcheck:
@@ -26,8 +42,8 @@ services:
       - "9000:9000" # S3 API
       - "9001:9001" # Web console
     environment:
-      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY}
-      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY}
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-paperless}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-paperless123}
     volumes:
       - silo_data:/data
     healthcheck:
@@ -74,18 +90,13 @@ services:
       retries: 24
       start_period: 30s
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/paperless
-      SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME}
-      SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD}
-      JWT_SECRET: ${JWT_SECRET}
-      SPRING_RABBITMQ_HOST: paperless-mq
-      RABBIT_USER: ${RABBIT_USER}
-      RABBIT_PASSWORD: ${RABBIT_PASSWORD}
-      RABBIT_VHOST: ${RABBIT_VHOST}
-      MINIO_ENDPOINT: http://paperless-storage:9000
-      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
-      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
-      MINIO_BUCKET: ${MINIO_BUCKET}
+      <<: [*rabbit-client, *storage-client]
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-paperless}
+      # dieselben Variablen wie beim postgres-Service: Benutzer und Passwort stehen nur an einer Stelle
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-paperless}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-paperless_password}
+      # Schlüssel nur für die lokale Entwicklung (öffentlich im Repository): außerhalb davon in .env ersetzen
+      JWT_SECRET: ${JWT_SECRET:-cGFwZXJsZXNzLWxvY2FsLWRldi1vbmx5LXNlY3JldC1rZXk=}
       SPRING_ELASTICSEARCH_URIS: http://paperless-search:9200
       SEARCH_REINDEX_ON_STARTUP: ${SEARCH_REINDEX_ON_STARTUP:-false}
     depends_on:
@@ -102,14 +113,7 @@ services:
     build: ./ocr-worker
     container_name: paperless-ocr
     environment:
-      SPRING_RABBITMQ_HOST: paperless-mq
-      RABBIT_USER: ${RABBIT_USER}
-      RABBIT_PASSWORD: ${RABBIT_PASSWORD}
-      RABBIT_VHOST: ${RABBIT_VHOST}
-      MINIO_ENDPOINT: http://paperless-storage:9000
-      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
-      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
-      MINIO_BUCKET: ${MINIO_BUCKET:-documents}
+      <<: [*rabbit-client, *storage-client]
     depends_on:
       paperless-rest:
         condition: service_healthy
@@ -138,15 +142,16 @@ services:
     image: postgres:16-alpine
     container_name: paperless-db
     environment:
-      POSTGRES_DB: paperless
-      POSTGRES_USER: paperless
-      POSTGRES_PASSWORD: paperless_password
+      POSTGRES_DB: ${POSTGRES_DB:-paperless}
+      POSTGRES_USER: ${POSTGRES_USER:-paperless}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-paperless_password}
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U paperless -d paperless"]
+      # $$ = Variable des Containers (wird erst dort ersetzt, nicht von Compose)
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 12

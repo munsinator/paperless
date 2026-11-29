@@ -17,6 +17,7 @@ The current implementation supports user registration and login, document metada
 | OCR worker | Java 25, Spring Boot AMQP |
 | Object storage | Silo (`pgsty/silo`, MinIO-compatible fork), MinIO Java client |
 | Search engine | Elasticsearch 9.4, `elasticsearch-java` client |
+| Mobile app (`mobile/`) | Android, Java, `WebView` around the web UI, generated with an AI coding tool |
 | GenAI worker / provider | Gemini integration |
 
 
@@ -25,11 +26,14 @@ The current implementation supports user registration and login, document metada
 ### Document processing flow
 
 ```
-Upload ─► REST: save metadata in PostgreSQL ─► store PDF in Silo ─► index title in Elasticsearch
+Upload ─► REST: save metadata in PostgreSQL ─► store file in Silo ─► index title in Elasticsearch
             └─► after commit: DocumentSavedEvent ─► exchange document.events
-                  └─► OCR worker: load PDF from Silo, run Tesseract
+                  └─► OCR worker: load file from Silo, run Tesseract (PDF pages or image)
                         └─► DocumentOcrCompletedEvent ─► exchange ocr.events
-                              └─► REST result listener: add OCR text to the Elasticsearch entry
+                              ├─► REST result listener: add OCR text to the Elasticsearch entry
+                              └─► GenAI worker (queue genai.ocr.events): ask Gemini for a summary
+                                    └─► DocumentSummarizedEvent ─► exchange genai.events
+                                          └─► REST summary listener: add the summary to the Elasticsearch entry
 Search ─► REST ─► Elasticsearch (ranked document IDs) ─► load documents from PostgreSQL
 ```
 
@@ -50,8 +54,22 @@ All services use these names and the same `.env` variables:
 | Storage variables | `MINIO_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_BUCKET` |
 | Upload event | exchange `document.events` (fanout) → queue `ocr.document.events`, payload `{ documentId, documentName }` |
 | OCR result event | exchange `ocr.events` (fanout) → queue `api.ocr.events`, payload `{ documentId, documentName, content }` |
+| GenAI worker input | queue `genai.ocr.events`, bound to `ocr.events`, same payload as above |
 | Summary event | exchange `genai.events` (fanout) → queue `api.genai.events`, payload `{ documentId, summary }` |
 | Search index | `documents`, fields `title`, `text` and `summary`, Elasticsearch `_id` = document ID |
+
+### Who owns which exchange and queue
+
+An exchange belongs to the service that publishes to it, a queue to the service that reads from it. If two services declare the same thing, the arguments have to match (durable, fanout).
+
+| Exchange | Published by | Queue | Read by | Why |
+| --- | --- | --- | --- | --- |
+| `document.events` | REST API | `ocr.document.events` | OCR worker | start OCR after an upload |
+| `ocr.events` | OCR worker | `api.ocr.events` | REST API | save the OCR text in Elasticsearch |
+| `ocr.events` | OCR worker | `genai.ocr.events` | GenAI worker | needs the same text for the summary |
+| `genai.events` | GenAI worker | `api.genai.events` | REST API | save the summary in Elasticsearch |
+
+A failed message is retried three times and then dropped, we have no dead-letter queue. So if Elasticsearch is down when a summary arrives, that summary is lost and the document keeps answering `204`.
 
 ### REST interface
 
@@ -64,15 +82,18 @@ All paths below use the host prefix `http://localhost/api`. Document endpoints r
 | POST | `/users` | Register with `username` and `password` |
 | POST | `/sessions` | Log in and receive a JWT |
 | POST | `/document` | Create metadata and trigger a document-saved event |
-| POST | `/document` (multipart) | Upload a PDF (`file`, `title`, `type`, `tags`): saves metadata, then stores the PDF in Silo, then triggers the event |
+| POST | `/document` (multipart) | Upload a file (`file`, `title`, `type`, `tags`): PDF, PNG, JPEG or TIFF, checked by its content. Saves metadata, then stores the file in Silo, then triggers the event |
+| GET | `/document/file-types` | The allowed upload file types with their file headers. This is the only list of them, the frontend loads it |
 | GET | `/document` | List documents; optional `?query=...` searches title and OCR text |
 | GET | `/document/{id}` | Read document metadata |
 | PUT | `/document/{id}` | Replace editable metadata |
-| DELETE | `/document/{id}` | Delete the document and its stored PDF |
-| GET | `/document/{id}/data` | Download the stored PDF (`404` if the document or its file does not exist) |
+| DELETE | `/document/{id}` | Delete the document and its stored file |
+| GET | `/document/{id}/data` | Download the stored file with its own content type and extension (`404` if the document or its file does not exist) |
 | GET | `/document/{id}/summary` | Read the generated summary: `200 { "summary": "..." }`, `204` while it does not exist yet, `404` for an unknown document, `503` if the search index is unavailable |
 
 If the storage is unavailable, the upload fails with `503` and nothing is persisted (the database transaction is rolled back). Uploads are limited to 15 MB.
+
+Allowed file types are PDF, PNG, JPEG and TIFF: the formats Tesseract can read, PDFs after PDFBox has rendered their pages. The API decides by the file header (magic bytes) and not by the file name, and stores the type on the document (`Document.fileType`) and as the content type of the object in Silo. Documents stored before that have no type and count as PDFs. The enum `FileType` is the single source: the frontend loads the list from `GET /document/file-types` and checks files against it before the upload, so there is no second list to keep in sync. The OCR worker recognizes PDFs by their header itself and reads everything else as an image, so the event between API and worker did not change.
 
 Summaries live only in Elasticsearch (field `summary`, stored but not searchable), not in PostgreSQL: we do not know how long a summary gets. The API writes it when the summary event arrives and reads it through `GET /document/{id}/summary`. The detail page shows it in the AI tab and asks again every 3 seconds (at most 20 times) while the endpoint answers `204`; after that the user can check again manually.
 
@@ -99,15 +120,27 @@ Supported document types are `RECEIPT`, `CONTRACT`, `BANK_STATEMENT`, `CERTIFICA
 ## How to run
 Note: Host ports `80`, `5432`, `5672`, `15672`, `9000`, `9001`, and `9200` must be available!
 
-### 1. Configure the environment
+### 1. Configure the environment (optional)
 
-Copy the template and replace every `REPLACE_ME` value:
+`docker compose up` works without any setup: every variable in `docker-compose.yml` has a default for local development. To override values, copy the template and edit it:
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-The `.env` file is git-ignored. The database credentials must match the PostgreSQL service configuration.
+The `.env` file is git-ignored. The database credentials (`POSTGRES_USER`, `POSTGRES_PASSWORD`) are used by the PostgreSQL service and by the API, so they only exist in one place.
+
+The default `JWT_SECRET` is public (it is in `docker-compose.yml`). Set your own one in `.env` for anything but local development.
+
+**Changing credentials later:** PostgreSQL, RabbitMQ and Silo only read their credentials when their volume is created (the first start). If you create or change `.env` after a first start, the services keep the old credentials and the API cannot log in. Run `docker compose down -v` once to delete the volumes (this also deletes all documents) and start again.
+
+#### Gemini key
+
+The GenAI worker needs a Gemini API key. Create one at https://aistudio.google.com/app/apikey and put it into `.env` as `SPRING_AI_GOOGLE_GENAI_API_KEY`.
+
+The free tier has rate limits (see AI Studio for the current numbers). On a `429` the worker waits and tries again.
+
+Without a key everything else still works. The worker logs an error and no summary is created, so the AI tab just says there is none yet.
 
 ### 2. Build and start all services
 
@@ -143,9 +176,16 @@ The repository contains `hello-world.pdf` (text: "Hello World") for a quick end-
 2. Upload `hello-world.pdf` with a title that does **not** contain "Hello", e.g. `Test document`.
 3. Wait a few seconds for the OCR worker (`docker compose logs -f ocr-worker` shows `OCR completed for documentId=...`).
 4. Search for `Hello` (or the typo `helo`, the search is fuzzy): the document appears, found by its OCR text and not by its title.
+5. Open the document and go to the AI tab. The OCR text is there right away, the summary a few seconds later (needs the Gemini key).
 
 Optional check of the index: `curl http://localhost:9200/documents/_search?q=text:hello`
 
+
+### 5. Mobile app (optional)
+
+The `mobile/` folder contains an Android app: a thin `WebView` shell that shows the web UI from step 3. Start the stack first, then open `mobile/` in Android Studio and run it on an emulator (the emulator reaches the host as `10.0.2.2`). Spec, the AI prompt, build steps for the command line and for a real phone are in [mobile/README.md](mobile/README.md).
+
+Known limitation: the PDF preview on the detail page stays empty in the app, because the Android WebView cannot show PDFs inside an `<iframe>` (images are shown). The "Herunterladen" button works for PDFs and images and saves the file to the phone's Downloads folder. A real preview would need PDF.js in the frontend, which we decided against for now.
 
 ### Gemini request timeout
 

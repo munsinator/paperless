@@ -38,17 +38,17 @@ class MinioStorageServiceTest {
     private MinioClient minioClient;
 
     @Test
-    void store_uploads_pdf_with_document_id_as_key_and_pdf_content_type() throws Exception {
+    void store_uploads_file_with_document_id_as_key_and_the_given_content_type() throws Exception {
         UUID id = UUID.randomUUID();
         MinioStorageService storageService = new MinioStorageService(minioClient, PROPERTIES);
 
-        storageService.store(id, "%PDF-1.7".getBytes());
+        storageService.store(id, new byte[]{(byte) 0x89, 'P', 'N', 'G'}, "image/png");
 
         ArgumentCaptor<PutObjectArgs> captor = ArgumentCaptor.forClass(PutObjectArgs.class); // ArgumentCaptor ist eine Funktionalität von Mockito. Damit können wir später anschauen, welche Parameter bei einem Methodenaufruf tatsächlich übergeben wurden.
         verify(minioClient).putObject(captor.capture()); // captor.capture(): Fange die Argumente auf, die bei diesem Aufruf an putObject() übergeben wurden.
         assertEquals("documents", captor.getValue().bucket());
         assertEquals(id.toString(), captor.getValue().object());
-        assertEquals("application/pdf", captor.getValue().contentType().toString());
+        assertEquals("image/png", captor.getValue().contentType().toString());
     }
 
     @Test
@@ -56,7 +56,7 @@ class MinioStorageServiceTest {
         when(minioClient.putObject(any(PutObjectArgs.class))).thenThrow(new MinioException("upload failed"));
         MinioStorageService storageService = new MinioStorageService(minioClient, PROPERTIES);
 
-        assertThrows(StorageException.class, () -> storageService.store(UUID.randomUUID(), new byte[]{1}));
+        assertThrows(StorageException.class, () -> storageService.store(UUID.randomUUID(), new byte[]{1}, "application/pdf"));
     }
 
     @Test
@@ -65,7 +65,7 @@ class MinioStorageServiceTest {
                 .thenThrow(new IllegalStateException(new java.net.ConnectException("connection refused")));
         MinioStorageService storageService = new MinioStorageService(minioClient, PROPERTIES);
 
-        assertThrows(StorageException.class, () -> storageService.store(UUID.randomUUID(), new byte[]{1}));
+        assertThrows(StorageException.class, () -> storageService.store(UUID.randomUUID(), new byte[]{1}, "application/pdf"));
     }
 
     @Test
