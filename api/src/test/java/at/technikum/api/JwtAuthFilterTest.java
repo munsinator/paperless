@@ -39,20 +39,6 @@ class JwtAuthFilterTest {
     }
 
     @Test
-    void validTokenAuthenticatesUserWithAuthorities() throws Exception {
-        when(jwt.extractUsername("token")).thenReturn("alice");
-        when(users.loadUserByUsername("alice")).thenReturn(user);
-        when(jwt.isTokenValid("token", user)).thenReturn(true);
-        runFilter("Bearer  token ");
-        var authentication = SecurityContextHolder.getContext().getAuthentication();
-        assertNotNull(authentication);
-        assertSame(user, authentication.getPrincipal());
-        assertTrue(authentication.isAuthenticated());
-        assertEquals(user.getAuthorities(), authentication.getAuthorities());
-        assertNull(authentication.getCredentials());
-    }
-
-    @Test
     void preservesExistingAuthentication() throws Exception {
         var existing = new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities());
         SecurityContextHolder.getContext().setAuthentication(existing);

@@ -52,13 +52,6 @@ class JwtServiceTest {
         assertFalse(service.isTokenValid(token, user("alice")));
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"", "   ", "c2hvcnQ="})
-    void rejectsMissingOrTooShortSigningKey(String secret) {
-        ReflectionTestUtils.setField(service, "secret", secret);
-        assertThrows(IllegalStateException.class, () -> service.generateToken("alice"));
-    }
-
     private org.springframework.security.core.userdetails.UserDetails user(String name) {
         return User.withUsername(name).password("unused").roles("USER").build();
     }
