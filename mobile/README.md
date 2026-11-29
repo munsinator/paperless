@@ -105,7 +105,7 @@ gradle assembleDebug -PappUrl=http://192.168.0.10/
 - [x] Search gives the same results as the web UI
 - [x] Upload `hello-world.pdf` (file picker opens, document appears)
 - [x] "Herunterladen" saves the PDF to Downloads
-- [ ] Summary shows up on the detail page once the GenAI worker has run (open: the GenAI worker is not part of the stack yet)
+- [x] Summary shows up on the detail page once the GenAI worker has run (AI tab shows the Gemini summary and the OCR text)
 - [x] Server stopped: error page and retry work
 - [x] Back button and rotation behave as in the spec
 
