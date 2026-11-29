@@ -25,7 +25,7 @@ public class MinioStorageService {
                     .object(documentId.toString())
                     .build());
         } catch (MinioException | IllegalStateException exception) {
-            throw new IOException("Could not download PDF for document " + documentId, exception);
+            throw new IOException("Could not download file for document " + documentId, exception);
         }
     }
 }

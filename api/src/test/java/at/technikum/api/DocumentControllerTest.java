@@ -4,6 +4,7 @@ import at.technikum.api.controller.DocumentController;
 import at.technikum.api.entity.Document;
 import at.technikum.api.entity.DocumentType;
 import at.technikum.api.entity.DocumentTypeEnum;
+import at.technikum.api.entity.FileType;
 import at.technikum.api.exceptions.DocumentNotFoundException;
 import at.technikum.api.exceptions.InvalidFileException;
 import at.technikum.api.exceptions.SearchException;
@@ -285,6 +286,59 @@ class DocumentControllerTests {
                 .andExpect(jsonPath("$.message").value("Document with ID " + missingId + " was not found."));
     }
 
+    @Test
+    void get_file_types_returns_all_allowed_types_with_their_signatures() throws Exception {
+        mockMvc.perform(get("/document/file-types"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(FileType.values().length))
+                .andExpect(jsonPath("$[0].name").value("PDF"))
+                .andExpect(jsonPath("$[0].mimeType").value("application/pdf"))
+                .andExpect(jsonPath("$[0].extension").value("pdf"))
+                .andExpect(jsonPath("$[0].signatures[0]").value("255044462D"))
+                .andExpect(jsonPath("$[3].name").value("TIFF"))
+                .andExpect(jsonPath("$[3].signatures.length()").value(2));
+    }
+
+    @Test
+    void get_document_returns_the_file_extension_and_defaults_to_pdf_for_legacy_documents() throws Exception {
+        UUID imageId = UUID.randomUUID();
+        Document image = new Document();
+        image.setId(imageId);
+        image.setTitle("Scan");
+        image.setFileType(FileType.PNG);
+        UUID legacyId = UUID.randomUUID();
+        Document legacy = new Document();
+        legacy.setId(legacyId);
+        legacy.setTitle("Alt");
+        when(documentService.findDocumentById(imageId)).thenReturn(image);
+        when(documentService.findDocumentById(legacyId)).thenReturn(legacy);
+
+        mockMvc.perform(get("/document/{documentId}", imageId))
+                .andExpect(jsonPath("$.fileExtension").value("png"));
+        mockMvc.perform(get("/document/{documentId}", legacyId))
+                .andExpect(jsonPath("$.fileExtension").value("pdf"));
+    }
+
+    @Test
+    void get_document_data_returns_image_with_its_own_content_type_and_extension() throws Exception {
+        UUID documentId = UUID.randomUUID();
+        Document document = new Document();
+        document.setId(documentId);
+        document.setTitle("Scan");
+        document.setFileType(FileType.PNG);
+        byte[] content = {(byte) 0x89, 'P', 'N', 'G'};
+        when(documentService.findDocumentById(documentId)).thenReturn(document);
+        when(documentService.loadFile(documentId)).thenReturn(new ByteArrayInputStream(content));
+
+        mockMvc.perform(get("/document/{documentId}/data", documentId))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("image/png"))
+                .andExpect(header().string("Content-Disposition",
+                        org.hamcrest.Matchers.containsString("Scan.png")))
+                .andExpect(content().bytes(content));
+    }
+
+    // Altdaten haben keinen gespeicherten Typ und gelten als PDF
     @Test
     void get_document_data_returns_pdf_named_after_stored_title() throws Exception {
         UUID documentId = UUID.randomUUID();

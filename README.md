@@ -24,9 +24,9 @@ The current implementation supports user registration and login, document metada
 ### Document processing flow
 
 ```
-Upload ─► REST: save metadata in PostgreSQL ─► store PDF in Silo ─► index title in Elasticsearch
+Upload ─► REST: save metadata in PostgreSQL ─► store file in Silo ─► index title in Elasticsearch
             └─► after commit: DocumentSavedEvent ─► exchange document.events
-                  └─► OCR worker: load PDF from Silo, run Tesseract
+                  └─► OCR worker: load file from Silo, run Tesseract (PDF pages or image)
                         └─► DocumentOcrCompletedEvent ─► exchange ocr.events
                               ├─► REST result listener: add OCR text to the Elasticsearch entry
                               └─► GenAI worker (queue genai.ocr.events): ask Gemini for a summary
@@ -80,15 +80,18 @@ All paths below use the host prefix `http://localhost/api`. Document endpoints r
 | POST | `/users` | Register with `username` and `password` |
 | POST | `/sessions` | Log in and receive a JWT |
 | POST | `/document` | Create metadata and trigger a document-saved event |
-| POST | `/document` (multipart) | Upload a PDF (`file`, `title`, `type`, `tags`): saves metadata, then stores the PDF in Silo, then triggers the event |
+| POST | `/document` (multipart) | Upload a file (`file`, `title`, `type`, `tags`): PDF, PNG, JPEG or TIFF, checked by its content. Saves metadata, then stores the file in Silo, then triggers the event |
+| GET | `/document/file-types` | The allowed upload file types with their file headers. This is the only list of them, the frontend loads it |
 | GET | `/document` | List documents; optional `?query=...` searches title and OCR text |
 | GET | `/document/{id}` | Read document metadata |
 | PUT | `/document/{id}` | Replace editable metadata |
-| DELETE | `/document/{id}` | Delete the document and its stored PDF |
-| GET | `/document/{id}/data` | Download the stored PDF (`404` if the document or its file does not exist) |
+| DELETE | `/document/{id}` | Delete the document and its stored file |
+| GET | `/document/{id}/data` | Download the stored file with its own content type and extension (`404` if the document or its file does not exist) |
 | GET | `/document/{id}/summary` | Read the generated summary: `200 { "summary": "..." }`, `204` while it does not exist yet, `404` for an unknown document, `503` if the search index is unavailable |
 
 If the storage is unavailable, the upload fails with `503` and nothing is persisted (the database transaction is rolled back). Uploads are limited to 15 MB.
+
+Allowed file types are PDF, PNG, JPEG and TIFF: the formats Tesseract can read, PDFs after PDFBox has rendered their pages. The API decides by the file header (magic bytes) and not by the file name, and stores the type on the document (`Document.fileType`) and as the content type of the object in Silo. Documents stored before that have no type and count as PDFs. The enum `FileType` is the single source: the frontend loads the list from `GET /document/file-types` and checks files against it before the upload, so there is no second list to keep in sync. The OCR worker recognizes PDFs by their header itself and reads everything else as an image, so the event between API and worker did not change.
 
 Summaries live only in Elasticsearch (field `summary`, stored but not searchable), not in PostgreSQL: we do not know how long a summary gets. The API writes it when the summary event arrives and reads it through `GET /document/{id}/summary`. The detail page shows it in the AI tab and asks again every 3 seconds (at most 20 times) while the endpoint answers `204`; after that the user can check again manually.
 

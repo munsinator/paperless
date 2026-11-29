@@ -60,7 +60,7 @@ export class DocumentDetailComponent {
 
     readonly documentTypes = DOCUMENT_TYPE_OPTIONS;
 
-    // lädt die PDF für die Vorschau (über HttpClient, damit der JWT mitgeschickt wird)
+    // lädt die Datei (PDF oder Bild) für die Vorschau (über HttpClient, damit der JWT mitgeschickt wird)
     readonly previewResource = rxResource({
         params: () => this.documentId() || undefined,
         stream: ({ params: id }) => this.documentService.downloadDocument(id)
@@ -104,6 +104,9 @@ export class DocumentDetailComponent {
     });
 
     readonly safeFileUrl = signal<SafeResourceUrl | null>(null);
+
+    readonly isImagePreview = computed(() =>
+        this.previewResource.hasValue() && (this.previewResource.value()?.type.startsWith('image/') ?? false));
 
     readonly editForm = this.documentForm.createForm();
 
@@ -180,12 +183,13 @@ export class DocumentDetailComponent {
         const id = this.documentId();
         const title = this.document()?.title;
         if (!id || !title) return;
+        const extension = this.document()?.fileExtension ?? 'pdf'; // ältere Antworten ohne Endung sind PDFs
 
         this.isDownloading.set(true);
         this.documentService.downloadDocument(id).subscribe({
             next: blob => {
                 this.isDownloading.set(false);
-                this.saveFile(blob, `${title}.pdf`);
+                this.saveFile(blob, `${title}.${extension}`);
             },
             error: (err) => {
                 this.isDownloading.set(false);

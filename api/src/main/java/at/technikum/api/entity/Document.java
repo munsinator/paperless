@@ -22,6 +22,10 @@ public class Document {
     private String title;
 
     private String fileUrl;
+
+    @Enumerated(EnumType.STRING)
+    private FileType fileType;
+
     private LocalDate createdAt;
 
     @ElementCollection
@@ -32,4 +36,9 @@ public class Document {
     @ManyToOne
     @JoinColumn(name = "document_type")
     private DocumentType type;
+
+    // Altdaten ohne gespeicherten Typ sind PDFs
+    public FileType effectiveFileType() {
+        return fileType != null ? fileType : FileType.PDF;
+    }
 }

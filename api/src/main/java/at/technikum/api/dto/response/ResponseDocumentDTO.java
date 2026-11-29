@@ -19,6 +19,7 @@ public class ResponseDocumentDTO {
     private LocalDate createdAt;
     private List<String> tags;
     private String fileUrl;
+    private String fileExtension; // Endung der gespeicherten Datei, z. B. "pdf" oder "png"
   private DocumentTypeEnum documentType;
 
 }
