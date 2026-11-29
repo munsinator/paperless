@@ -118,15 +118,19 @@ Supported document types are `RECEIPT`, `CONTRACT`, `BANK_STATEMENT`, `CERTIFICA
 ## How to run
 Note: Host ports `80`, `5432`, `5672`, `15672`, `9000`, `9001`, and `9200` must be available!
 
-### 1. Configure the environment
+### 1. Configure the environment (optional)
 
-Copy the template and replace every `REPLACE_ME` value:
+`docker compose up` works without any setup: every variable in `docker-compose.yml` has a default for local development. To override values, copy the template and edit it:
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-The `.env` file is git-ignored. The database credentials must match the PostgreSQL service configuration.
+The `.env` file is git-ignored. The database credentials (`POSTGRES_USER`, `POSTGRES_PASSWORD`) are used by the PostgreSQL service and by the API, so they only exist in one place.
+
+The default `JWT_SECRET` is public (it is in `docker-compose.yml`). Set your own one in `.env` for anything but local development.
+
+**Changing credentials later:** PostgreSQL, RabbitMQ and Silo only read their credentials when their volume is created (the first start). If you create or change `.env` after a first start, the services keep the old credentials and the API cannot log in. Run `docker compose down -v` once to delete the volumes (this also deletes all documents) and start again.
 
 #### Gemini key
 
