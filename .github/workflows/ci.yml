@@ -24,12 +24,29 @@ jobs:
           cache: maven
       - name: Test API
         if: matrix.module == 'api'
-        run: |
-          chmod +x mvnw
-          ./mvnw -B -ntp test
+        run: sh mvnw -B -ntp test
+
       - name: Test worker
         if: matrix.module != 'api'
         run: mvn -B -ntp test
+
+      - name: Show coverage in summary
+        if: always()
+        shell: python
+        run: |
+          import os
+          import pathlib
+          import xml.etree.ElementTree as ET
+
+          report = pathlib.Path("target/site/jacoco/jacoco.xml")
+          result = "Report unavailable"
+          if report.exists():
+              counter = ET.parse(report).getroot().find("counter[@type='LINE']")
+              covered, missed = int(counter.get("covered")), int(counter.get("missed"))
+              result = f"{100 * covered / (covered + missed):.1f}%" if covered + missed else "No lines measured"
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              summary.write(f"### {pathlib.Path.cwd().name}\nLine coverage: **{result}** (target: >70%, no gate)\n")
+
       - name: Upload coverage and test reports
         if: always()
         uses: actions/upload-artifact@v7

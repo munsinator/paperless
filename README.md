@@ -204,13 +204,7 @@ Each Maven module generates a JaCoCo report during `test`, at
 `reports-genai-worker` from the Actions run, then open the report locally. It shows
 the actual coverage to compare with the >70% target; there is no coverage gate.
 
-Initial local CI verification (2026-11-29): all tests and the frontend build passed.
-JaCoCo line coverage: API **68.7%**, OCR worker **21.5%**, GenAI worker **63.8%**.
-The >70% target is not yet reached; the reports expose this without failing CI.
-
-The three infrastructure-dependent `*ApplicationTests.contextLoads` smoke tests
-are opt-in: set `RUN_CONTEXT_TESTS=true` when the local services and configuration
-are available. All other tests run by default.
+JaCoCo line coverage results will be shown in the workflows summary section.
 
 ### Local commands
 
@@ -238,3 +232,4 @@ npm test -- --watch=false
 ## Lessons learned
 - Think of logging messages early and design them in a way they are easily traceable.
 - Think of tests early!
+- Think of queue ownership!
