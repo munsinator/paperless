@@ -12,14 +12,16 @@ import java.util.UUID;
 @Component
 @Slf4j
 @RequiredArgsConstructor
-public class DocumentSummarizedListener {
+public class DocumentSummarizedListener extends EventListener<DocumentSummarizedEvent> {
 
     private final DocumentRepository repository;
     private final SearchService searchService;
 
     @RabbitListener(queues = "api.genai.events")
+    @Override
     // DocumentSummarizedEvent enthält summary und documentId
     public void consume(DocumentSummarizedEvent event) {
+        super.consume(event);
         // ungültige Nachrichten werden nur geloggt und verworfen, ein Retry würde sie nicht reparieren
         if (event.getSummary() == null || event.getSummary().isBlank()) {
             log.warn("Ignoring summary event without summary, documentId={}", event.getDocumentId());

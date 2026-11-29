@@ -128,6 +128,7 @@ services:
       RABBIT_USER: ${RABBIT_USER}
       RABBIT_PASSWORD: ${RABBIT_PASSWORD}
       RABBIT_VHOST: ${RABBIT_VHOST}
+      GEMINI_API_KEY: ${GEMINI_API_KEY}
     depends_on:
       paperless-rest:
         condition: service_healthy
