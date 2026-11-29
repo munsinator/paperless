@@ -25,7 +25,7 @@ The only input is the frontend URL, set at build time with the Gradle property `
 - JavaScript and DOM storage are on, because the frontend keeps its token in `localStorage`.
 - The PDF upload has to work, so the WebView must open the phone's file picker.
 - The back button walks back through the page history. On the first page it closes the app.
-- The "Herunterladen" button must work. The frontend starts the download with a hidden blob link, which a WebView ignores, so the app catches that click, saves the PDF to the Downloads folder and opens it in a PDF app if one is installed.
+- The "Herunterladen" button must work. The frontend starts the download with a hidden blob link, which a WebView ignores, so the app catches that click, saves the file (PDF or image, with the type the server sends) to the Downloads folder and opens it in a matching app if one is installed.
 - Links to other hosts open in the phone's browser.
 - If the page can't be loaded, the app shows a short German message with a retry link. A blank screen is not acceptable.
 - Rotating the phone must not reload the page.
@@ -33,7 +33,7 @@ The only input is the frontend URL, set at build time with the Gradle property `
 - Plain HTTP is allowed because our dev stack has no TLS. A real deployment would need HTTPS.
 
 **Known limitation**
-The PDF preview on the detail page stays empty in the app. The frontend shows it in an `<iframe>`, and the Android WebView has no PDF viewer. The download button is the way to read the file on the phone. A real preview would need PDF.js in the frontend, which we left out on purpose.
+The PDF preview on the detail page stays empty in the app. The frontend shows PDFs in an `<iframe>`, and the Android WebView has no PDF viewer. Images (PNG, JPEG) are shown as `<img>` and work. The download button is the way to read the file on the phone. A real preview would need PDF.js in the frontend, which we left out on purpose.
 
 **Acceptance criteria**
 - Given the stack is running, when I start the app, then I see the login page of the web frontend.

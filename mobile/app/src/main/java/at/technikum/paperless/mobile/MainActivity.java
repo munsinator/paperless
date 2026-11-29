@@ -156,15 +156,17 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Wird vom Skript oben aufgerufen (Hintergrund-Thread) und speichert die PDF im Download-Ordner. */
+    /** Wird vom Skript oben aufgerufen (Hintergrund-Thread) und speichert die Datei (PDF oder Bild) im Download-Ordner. */
     private class DownloadBridge {
 
         @JavascriptInterface
         public void save(String dataUrl, String filename) {
+            // den Typ liefert der Server mit der Datei, damit Bilder nicht als PDF abgelegt und geoeffnet werden
+            String mimeType = mimeTypeOf(dataUrl);
             ContentResolver resolver = getContentResolver();
             ContentValues values = new ContentValues();
             values.put(MediaStore.Downloads.DISPLAY_NAME, filename.replaceAll("[\\\\/:*?\"<>|]", "_"));
-            values.put(MediaStore.Downloads.MIME_TYPE, "application/pdf");
+            values.put(MediaStore.Downloads.MIME_TYPE, mimeType);
 
             Uri file = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
             try (OutputStream out = file == null ? null : resolver.openOutputStream(file)) {
@@ -179,19 +181,25 @@ public class MainActivity extends Activity {
             }
             runOnUiThread(() -> {
                 Toast.makeText(MainActivity.this, R.string.download_saved, Toast.LENGTH_LONG).show();
-                openPdf(file);
+                openFile(file, mimeType);
             });
         }
     }
 
-    private void openPdf(Uri file) {
+    /** Liest den MIME-Typ aus einer Data-URL ("data:image/png;base64,..."); ohne Angabe ein allgemeiner Typ. */
+    private static String mimeTypeOf(String dataUrl) {
+        int end = dataUrl.indexOf(';');
+        return end > "data:".length() ? dataUrl.substring("data:".length(), end) : "application/octet-stream";
+    }
+
+    private void openFile(Uri file, String mimeType) {
         Intent view = new Intent(Intent.ACTION_VIEW)
-                .setDataAndType(file, "application/pdf")
+                .setDataAndType(file, mimeType)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try {
             startActivity(view);
         } catch (ActivityNotFoundException ignored) {
-            // keine PDF-App installiert: die Datei liegt trotzdem im Download-Ordner
+            // keine passende App installiert: die Datei liegt trotzdem im Download-Ordner
         }
     }
 
