@@ -82,6 +82,17 @@ describe('DocumentDetailComponent download', () => {
         expect(component.isDownloading()).toBe(false);
     });
 
+    it('shows an image as <img> and a pdf in an iframe', async () => {
+        const image = await createComponent(of(new Blob(['x'], { type: 'image/png' })));
+        expect(image.nativeElement.querySelector('img')).not.toBeNull();
+        expect(image.nativeElement.querySelector('iframe')).toBeNull();
+        TestBed.resetTestingModule();
+
+        const pdfFixture = await createComponent();
+        expect(pdfFixture.nativeElement.querySelector('iframe')).not.toBeNull();
+        expect(pdfFixture.nativeElement.querySelector('img')).toBeNull();
+    });
+
     it('creates a preview url from the loaded pdf', async () => {
         const component = (await createComponent()).componentInstance;
 

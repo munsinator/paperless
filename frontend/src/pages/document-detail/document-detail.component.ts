@@ -105,6 +105,9 @@ export class DocumentDetailComponent {
 
     readonly safeFileUrl = signal<SafeResourceUrl | null>(null);
 
+    readonly isImagePreview = computed(() =>
+        this.previewResource.hasValue() && (this.previewResource.value()?.type.startsWith('image/') ?? false));
+
     readonly editForm = this.documentForm.createForm();
 
     constructor() {
