@@ -152,11 +152,38 @@ in `.env` to override this (duration units such as `ms`, `s`, or `m` are support
 Rebuild/recreate the worker with `docker compose up -d --build genai` after changing it.
 This is a per-attempt timeout; retries and backoff can increase total processing time.
 
-Run the isolated timeout and exception tests without a real API key:
+### Gemini retries and failed summaries
+
+The worker uses Spring's `RetryTemplate` for HTTP 429 and 500–599 only. HTTP 400/403,
+timeouts, and other failures are not retried. SDK retries and RabbitMQ listener retries
+are disabled to avoid multiplying attempts.
+
+Defaults in `genai-worker/src/main/resources/application.properties`:
+
+```properties
+app.genai.retry.max-attempts=3
+app.genai.retry.initial-interval=2s
+app.genai.retry.multiplier=2
+app.genai.retry.max-interval=30s
+```
+
+`max-attempts` includes the first call. On 429, a valid `Retry-After` (seconds or HTTP
+date) extends the configured wait when necessary; missing or invalid headers use
+the normal backoff. The backoff cap does not shorten a server-requested wait.
+After the final failure, the listener logs the document ID and a safe reason, then
+acknowledges the message. The fallback is no summary. It does not log the key,
+prompt, vendor body, or exception stack trace.
+
+Run the isolated timeout, retry, and exception tests without a real API key:
 
 ```powershell
-.\api\mvnw.cmd -f genai-worker/pom.xml "-Dtest=GeminiTimeoutTest,GenAiSummaryServiceTest" test
+.\api\mvnw.cmd -f genai-worker/pom.xml "-Dtest=GeminiTimeoutTest,GeminiRetryTest,GenAiSummaryServiceTest,DocumentOcrCompletedListenerTest" test
 ```
+
+Sprint 5 acceptance case **429 simulated**: `GeminiRetryTest` uses a local HTTP
+server to return 429 followed by success, both with and without `Retry-After`.
+It also checks 500 until exhaustion and 400/403 without retry. This is an automated
+simulation; the clean-start UI walkthrough is still pending.
 
 ### How to stop the application
 
