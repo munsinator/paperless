@@ -19,6 +19,6 @@ public class DocumentOcrCompletedListener extends EventListener<DocumentOcrCompl
         log.info("Received Summarizing job: documentId={}, documentName={}",
                 event.getDocumentId(), event.getDocumentName());
 
-        //geminiSummaryService.processDocument(event);
+        geminiSummaryService.processDocument(event);
     }
 }

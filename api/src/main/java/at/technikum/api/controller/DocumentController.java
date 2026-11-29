@@ -26,7 +26,6 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/document")
-//@CrossOrigin(origins = "http://localhost:4200")
 @Slf4j
 public class DocumentController {
 
