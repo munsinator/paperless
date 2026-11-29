@@ -6,10 +6,7 @@ import org.springframework.stereotype.Service;
 
 @Service
 @Slf4j
-public class GeminiSummaryService implements SummaryService {
+public class GenAiSummaryService  {
 
-    @Override
-    public void processDocument(DocumentOcrCompletedEvent event){
 
-    }
 }

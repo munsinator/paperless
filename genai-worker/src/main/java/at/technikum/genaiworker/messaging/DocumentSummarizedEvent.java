@@ -9,7 +9,7 @@ import lombok.Setter;
 @AllArgsConstructor
 @Getter
 @Setter
-public class DocumentSummerizedEvent {
+public class DocumentSummarizedEvent {
     private String documentId;
     private String summary;
 }
