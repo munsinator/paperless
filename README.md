@@ -1,5 +1,7 @@
 # Paperless
 
+[![CI](https://github.com/munsinator/paperless/actions/workflows/ci.yml/badge.svg)](https://github.com/munsinator/paperless/actions/workflows/ci.yml)
+
 A document-management study project built with Angular, Spring Boot, PostgreSQL, and RabbitMQ.
 The current implementation supports user registration and login, document metadata management, search, and asynchronous notification of an OCR worker when a document is created.
 
@@ -15,7 +17,7 @@ The current implementation supports user registration and login, document metada
 | OCR worker | Java 25, Spring Boot AMQP |
 | Object storage | Silo (`pgsty/silo`, MinIO-compatible fork), MinIO Java client |
 | Search engine | Elasticsearch 9.4, `elasticsearch-java` client |
-| GenAI worker / provider (planned) | Gemini integration |
+| GenAI worker / provider | Gemini integration |
 
 
 ## Architecture
@@ -180,28 +182,37 @@ Run the isolated timeout, retry, and exception tests without a real API key:
 .\api\mvnw.cmd -f genai-worker/pom.xml "-Dtest=GeminiTimeoutTest,GeminiRetryTest,GenAiSummaryServiceTest,DocumentOcrCompletedListenerTest" test
 ```
 
-Sprint 5 acceptance case **429 simulated**: `GeminiRetryTest` uses a local HTTP
-server to return 429 followed by success, both with and without `Retry-After`.
-It also checks 500 until exhaustion and 400/403 without retry. This is an automated
-simulation; the clean-start UI walkthrough is still pending.
-
 ### How to stop the application
 
 ```powershell
 docker compose down
 ```
 
-## Testing strategy
-### Existing tests
+## Testing
 
-| Level | Tools | Coverage |
-| --- | --- | --- |
-| Service unit tests | JUnit, Mockito | Metadata defaults and type creation, event publication on save, no publication when repository save fails, and update behavior. |
-| Search and storage tests | JUnit, Mockito | Elasticsearch service (search, title save, delete) with a mocked client, index initializer and reindex runner, after-commit index sync listener, storage service retry and bucket initializer. |
-| Controller tests | Spring MVC test slices, MockMvc, Mockito | Registration/login happy paths, document listing/search delegation, metadata mapping, creation/update, username/title/tag validation, creation Location headers, empty-list 204 responses, and missing-document responses. |
-| Frontend tests | Angular TestBed, Vitest | Tag validation, document HTTP requests including 204 handling, authentication, notifications, and document details. |
+### CI
 
-Next planned tests are Integration Tests for RabbitMQ!
+GitHub Actions runs on pushes and pull requests:
+
+- API: `./mvnw test`; OCR and GenAI workers: `mvn test` (Java 25).
+- Frontend: `npm ci`, `npm test -- --watch=false`, `npm run build` (Node.js 24).
+- Maven and npm dependencies are cached. No secrets or running services are required:
+  Gemini calls are mocked or answered by a local test HTTP server.
+
+Each Maven module generates a JaCoCo report during `test`, at
+`target/site/jacoco/index.html`. Download `reports-api`, `reports-ocr-worker`, or
+`reports-genai-worker` from the Actions run, then open the report locally. It shows
+the actual coverage to compare with the >70% target; there is no coverage gate.
+
+Initial local CI verification (2026-11-29): all tests and the frontend build passed.
+JaCoCo line coverage: API **68.7%**, OCR worker **21.5%**, GenAI worker **63.8%**.
+The >70% target is not yet reached; the reports expose this without failing CI.
+
+The three infrastructure-dependent `*ApplicationTests.contextLoads` smoke tests
+are opt-in: set `RUN_CONTEXT_TESTS=true` when the local services and configuration
+are available. All other tests run by default.
+
+### Local commands
 
 Run the API tests from the project root (Java 25 required):
 
