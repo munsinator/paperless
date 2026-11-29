@@ -11,11 +11,13 @@ import java.util.UUID;
 @Component
 @Slf4j
 @RequiredArgsConstructor
-public class DocumentOcrCompletedListener {
+public class DocumentOcrCompletedListener extends EventListener<DocumentOcrCompletedEvent> {
     private final DocumentRepository repository;
     private final SearchService searchService;
     @RabbitListener(queues = "api.ocr.events")
+    @Override
     public void consume(DocumentOcrCompletedEvent event) {
+        super.consume(event);
         UUID documentId = UUID.fromString(event.getDocumentId());
         if (!repository.existsById(documentId)) {
             log.warn("Ignoring OCR result for deleted documentId={}", documentId);

@@ -37,14 +37,23 @@ public class SearchIndexInitializer implements ApplicationRunner {
         try {
             // checkt ob Index documents schon existiert
             if (client.indices().exists(exists -> exists.index(INDEX)).value()) {
+                updateSummaryMapping();
                 log.info("Search index '{}' is ready", INDEX);
                 return;
             }
             createIndex();
+            updateSummaryMapping();
             log.info("Created search index '{}'", INDEX);
         } catch (IOException | ElasticsearchException exception) {
             throw new SearchException("Could not prepare search index '" + INDEX + "'", exception);
         }
+    }
+
+    private void updateSummaryMapping() throws IOException {
+        // Existing persistent indexes also need fields introduced by newer application versions.
+        client.indices().putMapping(mapping -> mapping
+                .index(INDEX)
+                .properties(SUMMARY_FIELD, property -> property.text(text -> text.index(false))));
     }
 
     private void createIndex() throws IOException {

@@ -1,5 +1,7 @@
 # Paperless
 
+[![CI](https://github.com/munsinator/paperless/actions/workflows/ci.yml/badge.svg)](https://github.com/munsinator/paperless/actions/workflows/ci.yml)
+
 A document-management study project built with Angular, Spring Boot, PostgreSQL, and RabbitMQ.
 The current implementation supports user registration and login, document metadata management, search, and asynchronous notification of an OCR worker when a document is created.
 
@@ -15,8 +17,8 @@ The current implementation supports user registration and login, document metada
 | OCR worker | Java 25, Spring Boot AMQP |
 | Object storage | Silo (`pgsty/silo`, MinIO-compatible fork), MinIO Java client |
 | Search engine | Elasticsearch 9.4, `elasticsearch-java` client |
-| GenAI worker / provider (planned) | Gemini integration |
 | Mobile app (`mobile/`) | Android, Java, `WebView` around the web UI, generated with an AI coding tool |
+| GenAI worker / provider | Gemini integration |
 
 
 ## Architecture
@@ -185,23 +187,66 @@ The `mobile/` folder contains an Android app: a thin `WebView` shell that shows 
 
 Known limitation: the PDF preview on the detail page stays empty in the app, because the Android WebView cannot show PDFs inside an `<iframe>` (images are shown). The "Herunterladen" button works for PDFs and images and saves the file to the phone's Downloads folder. A real preview would need PDF.js in the frontend, which we decided against for now.
 
+### Gemini request timeout
+
+The GenAI worker limits each Gemini HTTP attempt to 60 seconds. Set `GEMINI_TIMEOUT=30s`
+in `.env` to override this (duration units such as `ms`, `s`, or `m` are supported).
+Rebuild/recreate the worker with `docker compose up -d --build genai` after changing it.
+This is a per-attempt timeout; retries and backoff can increase total processing time.
+
+### Gemini retries and failed summaries
+
+The worker uses Spring's `RetryTemplate` for HTTP 429 and 500–599 only. HTTP 400/403,
+timeouts, and other failures are not retried. SDK retries and RabbitMQ listener retries
+are disabled to avoid multiplying attempts.
+
+Defaults in `genai-worker/src/main/resources/application.properties`:
+
+```properties
+app.genai.retry.max-attempts=3
+app.genai.retry.initial-interval=2s
+app.genai.retry.multiplier=2
+app.genai.retry.max-interval=30s
+```
+
+`max-attempts` includes the first call. On 429, a valid `Retry-After` (seconds or HTTP
+date) extends the configured wait when necessary; missing or invalid headers use
+the normal backoff. The backoff cap does not shorten a server-requested wait.
+After the final failure, the listener logs the document ID and a safe reason, then
+acknowledges the message. The fallback is no summary. It does not log the key,
+prompt, vendor body, or exception stack trace.
+
+Run the isolated timeout, retry, and exception tests without a real API key:
+
+```powershell
+.\api\mvnw.cmd -f genai-worker/pom.xml "-Dtest=GeminiTimeoutTest,GeminiRetryTest,GenAiSummaryServiceTest,DocumentOcrCompletedListenerTest" test
+```
+
 ### How to stop the application
 
 ```powershell
 docker compose down
 ```
 
-## Testing strategy
-### Existing tests
+## Testing
 
-| Level | Tools | Coverage |
-| --- | --- | --- |
-| Service unit tests | JUnit, Mockito | Metadata defaults and type creation, event publication on save, no publication when repository save fails, and update behavior. |
-| Search and storage tests | JUnit, Mockito | Elasticsearch service (search, title save, delete) with a mocked client, index initializer and reindex runner, after-commit index sync listener, storage service retry and bucket initializer. |
-| Controller tests | Spring MVC test slices, MockMvc, Mockito | Registration/login happy paths, document listing/search delegation, metadata mapping, creation/update, username/title/tag validation, creation Location headers, empty-list 204 responses, and missing-document responses. |
-| Frontend tests | Angular TestBed, Vitest | Tag validation, document HTTP requests including 204 handling, authentication, notifications, and document details. |
+### CI
 
-Next planned tests are Integration Tests for RabbitMQ!
+GitHub Actions runs on pushes and pull requests:
+
+- API: `./mvnw test`; OCR and GenAI workers: `mvn test` (Java 25).
+- Frontend: `npm ci`, `npm test -- --watch=false`, `npm run build` (Node.js 24).
+- Maven and npm dependencies are cached. No secrets or running services are required:
+  Gemini calls are mocked or answered by a local test HTTP server.
+
+Each Maven module generates a JaCoCo report during `test`, at
+`target/site/jacoco/index.html`. Download `reports-api`, `reports-ocr-worker`, or
+`reports-genai-worker` from the Actions run, then open the report locally. It shows
+the actual coverage to compare with the >70% target; there is no coverage gate.
+
+JaCoCo line coverage results will be shown in the workflows summary section.
+
+### Local commands
 
 Run the API tests from the project root (Java 25 required):
 
@@ -227,3 +272,4 @@ npm test -- --watch=false
 ## Lessons learned
 - Think of logging messages early and design them in a way they are easily traceable.
 - Think of tests early!
+- Think of queue ownership!
