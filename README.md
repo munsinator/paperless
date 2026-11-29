@@ -136,7 +136,7 @@ The default `JWT_SECRET` is public (it is in `docker-compose.yml`). Set your own
 
 #### Gemini key
 
-The GenAI worker needs a Gemini API key. Create one at https://aistudio.google.com/app/apikey and put it into `.env` as `SPRING_AI_GOOGLE_GENAI_API_KEY`.
+The GenAI worker needs a Gemini API key. Create one at https://aistudio.google.com/app/apikey and put it into `.env` as `GEMINI_API_KEY`.
 
 The free tier has rate limits (see AI Studio for the current numbers). On a `429` the worker waits and tries again.
 
