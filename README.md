@@ -145,6 +145,19 @@ The repository contains `hello-world.pdf` (text: "Hello World") for a quick end-
 Optional check of the index: `curl http://localhost:9200/documents/_search?q=text:hello`
 
 
+### Gemini request timeout
+
+The GenAI worker limits each Gemini HTTP attempt to 60 seconds. Set `GEMINI_TIMEOUT=30s`
+in `.env` to override this (duration units such as `ms`, `s`, or `m` are supported).
+Rebuild/recreate the worker with `docker compose up -d --build genai` after changing it.
+This is a per-attempt timeout; retries and backoff can increase total processing time.
+
+Run the isolated timeout and exception tests without a real API key:
+
+```powershell
+.\api\mvnw.cmd -f genai-worker/pom.xml "-Dtest=GeminiTimeoutTest,GenAiSummaryServiceTest" test
+```
+
 ### How to stop the application
 
 ```powershell
