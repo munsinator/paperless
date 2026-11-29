@@ -5,7 +5,8 @@ import java.util.UUID;
 
 public interface StorageService {
 
-    void store(UUID documentId, byte[] content);
+    // contentType (MIME-Typ) wird am gespeicherten Objekt abgelegt, z. B. "application/pdf" oder "image/png"
+    void store(UUID documentId, byte[] content, String contentType);
 
     InputStream load(UUID documentId);
 

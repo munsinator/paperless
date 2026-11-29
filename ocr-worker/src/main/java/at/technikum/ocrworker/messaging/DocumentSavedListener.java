@@ -17,16 +17,7 @@ import org.springframework.stereotype.Component;
 public class DocumentSavedListener extends EventListener<DocumentSavedEvent>{
     private final OcrService ocrService;
 
-    @RabbitListener(
-            bindings = @QueueBinding(
-                    value = @Queue("ocr.document.events"),
-                    exchange = @Exchange(
-                            value = "document.events",
-                            type = ExchangeTypes.FANOUT,
-                            declare = "false"
-                    )
-    ))
-
+    @RabbitListener(queues = "ocr.document.events")
     @Override
     public void consume(DocumentSavedEvent event) {
         log.info("Received OCR job: documentId={}, documentName={}",

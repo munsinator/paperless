@@ -8,6 +8,7 @@ import co.elastic.clients.elasticsearch._types.ErrorCause;
 import co.elastic.clients.elasticsearch.indices.CreateIndexRequest;
 import co.elastic.clients.elasticsearch.indices.ElasticsearchIndicesClient;
 import co.elastic.clients.elasticsearch.indices.ExistsRequest;
+import co.elastic.clients.elasticsearch.indices.PutMappingRequest;
 import co.elastic.clients.transport.endpoints.BooleanResponse;
 import co.elastic.clients.util.ObjectBuilder;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,6 +25,8 @@ import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -53,6 +56,7 @@ class SearchIndexInitializerTest {
         initializer.run(new DefaultApplicationArguments());
 
         verify(indices, never()).create(anyCreate());
+        verifySummaryMapping();
     }
 
     @Test
@@ -71,6 +75,25 @@ class SearchIndexInitializerTest {
         when(indices.create(anyCreate())).thenThrow(alreadyExists);
 
         assertDoesNotThrow(() -> initializer.run(new DefaultApplicationArguments()));
+        verifySummaryMapping();
+    }
+
+    @Test
+    void run_reports_mapping_update_failure() throws IOException {
+        when(indices.exists(anyExists())).thenReturn(new BooleanResponse(true));
+        when(indices.putMapping(ArgumentMatchers.<Function<PutMappingRequest.Builder, ObjectBuilder<PutMappingRequest>>>any()))
+                .thenThrow(new IOException("mapping update failed"));
+
+        assertThrows(SearchException.class, () -> initializer.run(new DefaultApplicationArguments()));
+    }
+
+    private void verifySummaryMapping() throws IOException {
+        verify(indices).putMapping(ArgumentMatchers.<Function<PutMappingRequest.Builder, ObjectBuilder<PutMappingRequest>>>argThat(mapping -> {
+            PutMappingRequest request = mapping.apply(new PutMappingRequest.Builder()).build();
+            assertEquals(java.util.List.of("documents"), request.index());
+            assertFalse(request.properties().get("summary").text().index());
+            return true;
+        }));
     }
 
     @Test

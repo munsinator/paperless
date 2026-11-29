@@ -3,13 +3,24 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { DatePipe } from '@angular/common';
 import { ReactiveFormsModule } from '@angular/forms';
 import { rxResource, toSignal } from '@angular/core/rxjs-interop';
-import { map } from 'rxjs';
+import { map, repeat, takeWhile } from 'rxjs';
 import { DOCUMENT_TYPE_OPTIONS } from '../../models/document.model';
 import { DocumentService } from '../../services/document.service';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { DocumentFormService } from '../../services/document-form.service';
 import { NotificationService } from '../../services/notification.service';
 import { toErrorMessage } from '../../utils/http-error';
+
+const SUMMARY_POLL_INTERVAL_MS = 3000;
+const SUMMARY_MAX_POLLS = 20; // ca. 1 Minute, danach kann der Benutzer manuell erneut prüfen
+
+type SummaryState =
+    | { status: 'pending' } // wird noch erzeugt
+    | { status: 'timeout' } // nach SUMMARY_MAX_POLLS Versuchen noch keine Summary
+    | { status: 'ready'; text: string };
+
+const SUMMARY_PENDING: SummaryState = { status: 'pending' };
+const SUMMARY_TIMED_OUT: SummaryState = { status: 'timeout' };
 
 @Component({
     selector: 'app-document-detail',
@@ -49,13 +60,53 @@ export class DocumentDetailComponent {
 
     readonly documentTypes = DOCUMENT_TYPE_OPTIONS;
 
-    // lädt die PDF für die Vorschau (über HttpClient, damit der JWT mitgeschickt wird)
+    // lädt die Datei (PDF oder Bild) für die Vorschau (über HttpClient, damit der JWT mitgeschickt wird)
     readonly previewResource = rxResource({
         params: () => this.documentId() || undefined,
         stream: ({ params: id }) => this.documentService.downloadDocument(id)
     });
 
+    // Die Summary entsteht asynchron (OCR -> GenAI-Worker): solange das Backend 204 liefert (null), wird nachgefragt.
+    // Läuft nur, solange der KI-Tab offen ist: wird die Komponente zerstört, beendet rxResource den Stream; beim Wechsel
+    // auf einen anderen Tab (params undefined) tut es das nicht, deshalb prüft takeWhile unten auch den Tab.
+    readonly summaryResource = rxResource({
+        params: () => this.activeTab() === 'ai' ? this.documentId() || undefined : undefined,
+        stream: ({ params: id }) => this.documentService.getSummary(id).pipe(
+            // wiederholt die Anfrage erst nach der Antwort plus Pause, dadurch überlappen sich Anfragen nie
+            repeat({ count: SUMMARY_MAX_POLLS, delay: SUMMARY_POLL_INTERVAL_MS }),
+            map((text, attempt): SummaryState => {
+                if (text !== null) return { status: 'ready', text };
+                return attempt === SUMMARY_MAX_POLLS - 1 ? SUMMARY_TIMED_OUT : SUMMARY_PENDING;
+            }),
+            takeWhile(state => state.status === 'pending' && this.activeTab() === 'ai', true) // inklusive: ready bzw. timeout wird noch ausgegeben
+        )
+    });
+
+    // Beim erneuten Prüfen ("reload") steht bis zur ersten Antwort noch der alte Wert (timeout) in der Resource.
+    readonly summaryState = computed<SummaryState>(() => {
+        const state = this.summaryResource.hasValue() ? this.summaryResource.value() : SUMMARY_PENDING;
+        return state.status === 'timeout' && this.summaryResource.isLoading() ? SUMMARY_PENDING : state;
+    });
+    readonly summaryErrorMessage = computed(() => {
+        const error = this.summaryResource.error();
+        return error ? toErrorMessage(this.unwrap(error), 'summary') : null;
+    });
+
+    // Der OCR-Text liegt nur im Suchindex (nicht in der DB). Wie die Summary wird er erst beim Öffnen des KI-Tabs geladen.
+    readonly textResource = rxResource({
+        params: () => this.activeTab() === 'ai' ? this.documentId() || undefined : undefined,
+        stream: ({ params: id }) => this.documentService.getText(id)
+    });
+    readonly ocrText = computed(() => this.textResource.hasValue() ? this.textResource.value() : null);
+    readonly textErrorMessage = computed(() => {
+        const error = this.textResource.error();
+        return error ? toErrorMessage(this.unwrap(error), 'text') : null;
+    });
+
     readonly safeFileUrl = signal<SafeResourceUrl | null>(null);
+
+    readonly isImagePreview = computed(() =>
+        this.previewResource.hasValue() && (this.previewResource.value()?.type.startsWith('image/') ?? false));
 
     readonly editForm = this.documentForm.createForm();
 
@@ -132,12 +183,13 @@ export class DocumentDetailComponent {
         const id = this.documentId();
         const title = this.document()?.title;
         if (!id || !title) return;
+        const extension = this.document()?.fileExtension ?? 'pdf'; // ältere Antworten ohne Endung sind PDFs
 
         this.isDownloading.set(true);
         this.documentService.downloadDocument(id).subscribe({
             next: blob => {
                 this.isDownloading.set(false);
-                this.saveFile(blob, `${title}.pdf`);
+                this.saveFile(blob, `${title}.${extension}`);
             },
             error: (err) => {
                 this.isDownloading.set(false);

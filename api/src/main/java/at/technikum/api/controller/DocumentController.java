@@ -2,10 +2,14 @@ package at.technikum.api.controller;
 
 import at.technikum.api.dto.request.RequestDocumentDTO;
 import at.technikum.api.dto.response.ResponseDocumentDTO;
+import at.technikum.api.dto.response.ResponseFileTypeDTO;
+import at.technikum.api.dto.response.ResponseSummaryDTO;
+import at.technikum.api.dto.response.ResponseTextDTO;
 import at.technikum.api.mapper.DocumentMapper;
 import at.technikum.api.service.DocumentService;
 import at.technikum.api.service.DocumentServiceImpl;
 import at.technikum.api.entity.Document;
+import at.technikum.api.entity.FileType;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import lombok.extern.slf4j.Slf4j;
@@ -20,12 +24,12 @@ import org.springframework.web.multipart.MultipartFile;
 
 
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
 @RestController
 @RequestMapping("/document")
-//@CrossOrigin(origins = "http://localhost:4200")
 @Slf4j
 public class DocumentController {
 
@@ -45,8 +49,8 @@ public class DocumentController {
         return createdResponse(savedEntity);
     }
 
-    // Upload mit der eigentlichen PDF-Datei: multipart/form-data mit file, title, type und tags.
-    // Die Datei wird validiert und im Storage abgelegt.
+    // Upload mit der eigentlichen Datei (PDF, PNG, JPEG oder TIFF): multipart/form-data mit file, title, type und tags.
+    // Der Dateityp wird am Inhalt erkannt, die Datei wird im Storage abgelegt.
     // consumes = welches Datenformat die Methode entgegennehmen kann
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ResponseDocumentDTO> upload(
@@ -96,11 +100,38 @@ public class DocumentController {
         return documents.isEmpty() ? ResponseEntity.noContent().build() : ResponseEntity.ok(documents);
     }
 
+    // Die erlaubten Dateitypen gibt es nur im Backend (FileType); Clients holen sich die Liste hier, statt sie zu kopieren.
+    @GetMapping("/file-types")
+    public ResponseEntity<List<ResponseFileTypeDTO>> findFileTypes() {
+        return ResponseEntity.ok(Arrays.stream(FileType.values()).map(mapper::fileTypeToDto).toList());
+    }
+
     @GetMapping("/{documentId}")
     public ResponseEntity<ResponseDocumentDTO> findById(@PathVariable UUID documentId) {
         log.debug("Get document request: id={}", documentId);
         Document document = documentService.findDocumentById(documentId);
         return ResponseEntity.ok(mapper.entityToDto(document));
+    }
+
+    // 404: Dokument unbekannt; 204: Summary wird noch erzeugt; 503: Suchindex nicht erreichbar
+    @GetMapping("/{documentId}/summary")
+    public ResponseEntity<ResponseSummaryDTO> findSummaryById(@PathVariable UUID documentId) {
+        log.debug("Get document summary request: id={}", documentId);
+        documentService.findDocumentById(documentId); // wirft DocumentNotFoundException für unbekannte IDs
+        return documentService.findSummary(documentId)
+        // Mapping weil Backend nicht Optinal an Client zurückgeben kann
+                .map(summary -> ResponseEntity.ok(new ResponseSummaryDTO(summary)))
+                .orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    // 404: Dokument unbekannt; 204: OCR noch nicht fertig; 503: Suchindex nicht erreichbar
+    @GetMapping("/{documentId}/text")
+    public ResponseEntity<ResponseTextDTO> findTextById(@PathVariable UUID documentId) {
+        log.debug("Get document text request: id={}", documentId);
+        documentService.findDocumentById(documentId); // wirft DocumentNotFoundException für unbekannte IDs
+        return documentService.findText(documentId)
+                .map(text -> ResponseEntity.ok(new ResponseTextDTO(text)))
+                .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     @DeleteMapping("/{documentId}")
@@ -114,19 +145,13 @@ public class DocumentController {
     public ResponseEntity<InputStreamResource> findDataById(@PathVariable UUID documentId) {
         log.debug("Get document data request: id={}", documentId);
         Document document = documentService.findDocumentById(documentId);
+        FileType fileType = document.effectiveFileType();
         ContentDisposition disposition = ContentDisposition.attachment()
-                .filename(document.getTitle() + ".pdf", StandardCharsets.UTF_8)
+                .filename(document.getTitle() + "." + fileType.getExtension(), StandardCharsets.UTF_8)
                 .build();
         return ResponseEntity.ok()
-                .contentType(MediaType.APPLICATION_PDF)
+                .contentType(MediaType.parseMediaType(fileType.getMimeType()))
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
                 .body(new InputStreamResource(documentService.loadFile(documentId)));
-    }
-
-    @DeleteMapping("/{documentId}/data")
-    public ResponseEntity<String> deleteData(@PathVariable UUID documentId) {
-        log.warn("Delete document data request not implemented: id={}", documentId);
-        //TODO: Create minIO service to delete data
-        return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
     }
 }

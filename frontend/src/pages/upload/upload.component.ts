@@ -1,11 +1,13 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
+import { rxResource } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { DocumentService, UploadDocumentRequest } from '../../services/document.service';
 import { DocumentFormService } from '../../services/document-form.service';
 import { toErrorMessage } from '../../utils/http-error';
 import { LoggerService } from '../../services/logger.service';
 import { DOCUMENT_TYPE_OPTIONS } from '../../models/document.model';
+import { acceptAttribute, detectFileType, formatTypeNames, headerLength } from '../../utils/file-type';
 
 const SOURCE = 'UploadComponent';
 
@@ -30,6 +32,13 @@ export class UploadComponent {
     readonly successMessage = signal<string>('');
 
     readonly documentTypes = DOCUMENT_TYPE_OPTIONS;
+
+    // die erlaubten Dateitypen kommen vom Backend, das ist die einzige Quelle dafür
+    private readonly fileTypes = rxResource({ stream: () => this.documentService.getFileTypes() });
+    private readonly allowedTypes = computed(() => this.fileTypes.hasValue() ? this.fileTypes.value() : []);
+    readonly acceptedTypes = computed(() => acceptAttribute(this.allowedTypes()));
+    readonly allowedTypeNames = computed(() => formatTypeNames(this.allowedTypes()));
+    readonly selectedTypeName = signal<string>('');
 
     readonly uploadForm = this.documentForm.createForm();
     readonly formattedFileSize = computed(() => {
@@ -74,34 +83,37 @@ export class UploadComponent {
         this.selectedFile.set(null);
         this.logger.debug(SOURCE,`File selected: '${file.name}' (${file.size} bytes, ${file.type || 'unknown type'})`);
 
-        if (!file.name.toLocaleLowerCase().endsWith('.pdf')
-            || (file.type && file.type !== 'application/pdf')) {
-            this.logger.warn(SOURCE,`Rejected '${file.name}': not a PDF`);
-            this.errorMessage.set('Bitte wählen Sie eine PDF-Datei aus.');
+        const types = this.allowedTypes();
+        if (types.length === 0) {
+            this.logger.warn(SOURCE,'Allowed file types are not available');
+            this.errorMessage.set('Die erlaubten Dateitypen konnten nicht geladen werden. Bitte laden Sie die Seite neu.');
             return;
         }
 
         if (file.size === 0) {
-            this.errorMessage.set('Die ausgewählte PDF-Datei ist leer.');
+            this.errorMessage.set('Die ausgewählte Datei ist leer.');
             return;
         }
 
         if (file.size > UploadComponent.maxFileSize) {
-            this.errorMessage.set('Die PDF-Datei darf höchstens 15 MB groß sein.');
+            this.errorMessage.set('Die Datei darf höchstens 15 MB groß sein.');
             return;
         }
 
         this.isValidatingFile.set(true);
         try {
-            const signature = new TextDecoder().decode(await file.slice(0, 5).arrayBuffer());
-            if (signature !== '%PDF-') {
-                this.errorMessage.set('Die Datei enthält keinen gültigen PDF-Dateikopf.');
+            const header = new Uint8Array(await file.slice(0, headerLength(types)).arrayBuffer());
+            const fileType = detectFileType(header, types);
+            if (!fileType) {
+                this.logger.warn(SOURCE,`Rejected '${file.name}': file type not allowed`);
+                this.errorMessage.set(`Dieser Dateityp ist nicht erlaubt. Erlaubt sind: ${this.allowedTypeNames()}.`);
                 return;
             }
             this.selectedFile.set(file);
+            this.selectedTypeName.set(fileType.name);
 
             if (!this.uploadForm.controls.title.value.trim()) {
-                this.uploadForm.patchValue({ title: file.name.replace(/\.pdf$/i, '') });
+                this.uploadForm.patchValue({ title: file.name.replace(/\.[^.]+$/, '') }); // Titel ohne Dateiendung
             }
         } catch (error) {
             this.logger.error(SOURCE,`Could not read file '${file.name}'`, error);
@@ -122,7 +134,7 @@ export class UploadComponent {
 
         const file = this.selectedFile();
         if (!file) {
-            this.errorMessage.set('Bitte wählen Sie eine PDF-Datei aus.');
+            this.errorMessage.set('Bitte wählen Sie eine Datei aus.');
             return;
         }
 
