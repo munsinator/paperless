@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  XSD Datei hat Regeln, wie die XML Datei aussehen darf.
+  Die Felder entsprechen dem Upload der API (RequestDocumentDTO), die PDF-Datei steht nicht im XML:
+  sie gehört über den gleichen Dateinamen dazu (Rechnung1.xml + Rechnung1.pdf).
+-->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified">
+
+    <xs:element name="document">
+        <xs:complexType>
+            <xs:sequence> <!-- Sequence: genau in dieser Reihenfolge -->
+                <xs:element name="title" type="TitleType"/>
+                <xs:element name="type" type="DocumentType"/>
+                <xs:element name="tags" type="TagsType" minOccurs="0"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <!-- Pflicht, höchstens 200 Zeichen, nicht nur Leerzeichen -->
+    <xs:simpleType name="TitleType">
+        <xs:restriction base="xs:string">
+            <xs:maxLength value="200"/>
+            <xs:pattern value=".*\S.*"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <!-- dieselben Werte wie DocumentTypeEnum in der API -->
+    <xs:simpleType name="DocumentType">
+        <xs:restriction base="xs:string">
+            <xs:enumeration value="RECEIPT"/>
+            <xs:enumeration value="CONTRACT"/>
+            <xs:enumeration value="BANK_STATEMENT"/>
+            <xs:enumeration value="CERTIFICATE"/>
+            <xs:enumeration value="NOTE"/>
+            <xs:enumeration value="PASSPORT"/>
+            <xs:enumeration value="OTHER"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <!-- optional, höchstens 20 Tags. Doppelte Tags (Groß-/Kleinschreibung egal) prüft die API, das kann XSD nicht -->
+    <xs:complexType name="TagsType">
+        <xs:sequence>
+            <xs:element name="tag" type="TagType" minOccurs="0" maxOccurs="20"/>
+        </xs:sequence>
+    </xs:complexType>
+
+    <!-- höchstens 50 Zeichen, keine Leerzeichen -->
+    <xs:simpleType name="TagType">
+        <xs:restriction base="xs:string">
+            <xs:maxLength value="50"/>
+            <xs:pattern value="\S+"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+</xs:schema>
+
+ <!-- simpletype: einzelner Wert; complextype: enthält andere Elemente -->

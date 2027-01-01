@@ -117,6 +117,31 @@ Example document request body:
 
 Supported document types are `RECEIPT`, `CONTRACT`, `BANK_STATEMENT`, `CERTIFICATE`, `NOTE`, `PASSPORT`, and `OTHER`.
 
+### Batch import: file format
+
+The batch worker imports documents from a folder. Every document is a pair of two files next to each other. The PDF belongs to the XML with the same file name (without extension), the XML does not contain a PDF name:
+
+```
+Rechnung1.xml   Rechnung1.pdf
+Vertrag1.xml    Vertrag1.pdf
+```
+
+The XML describes the document with the same fields as the upload (`RequestDocumentDTO`). The rules are in [`document-import.xsd`](batch-worker/src/main/resources/document-import.xsd); the fields must appear in this order:
+
+```xml
+<document>
+    <title>Rechnung Büromaterial Dezember 2026</title>  <!-- required, at most 200 characters -->
+    <type>RECEIPT</type>                                 <!-- required, a document type from above -->
+    <tags>                                               <!-- optional, at most 20 tags -->
+        <tag>rechnung</tag>                              <!-- at most 50 characters, no whitespace -->
+    </tags>
+</document>
+```
+
+The batch sends each pair as one `POST /document` (multipart: `file`, `title`, `type`, `tags`). The API has no extra endpoint and no extra entity for this: validation and storage are the same as for a normal upload, so the imported document also goes through OCR, search indexing and the summary. Duplicate tags are only checked by the API, not by the XSD.
+
+Sample files are in [`batch-worker/samples/`](batch-worker/samples): two valid pairs (`Rechnung1`, `Vertrag1`), one pair with an invalid XML (`Fehler1`, unknown type) and one XML without a PDF (`OhnePdf1`).
+
 ## How to run
 Note: Host ports `80`, `5432`, `5672`, `15672`, `9000`, `9001`, and `9200` must be available!
 
